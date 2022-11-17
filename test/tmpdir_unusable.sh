@@ -1,6 +1,5 @@
 set -e
 . common.sh
-. ${SCRIPTPREFIX}/common.sh
 set +e
 
 # When mktemp cannot make POUDRIERE_TMPDIR, loading common.sh must fail.
