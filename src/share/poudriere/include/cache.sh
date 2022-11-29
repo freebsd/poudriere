@@ -94,12 +94,14 @@ cache_call() {
 	var="cached-${function}"
 	encode_args key "$@"
 
-	if [ ${USE_CACHE_CALL} -eq 0 ] || \
+	if [ "${USE_CACHE_CALL}" -eq 0 ] ||
 	    ! shash_get "${var}" "${key}" "${var_return}"; then
 		msg_dev "cache_call: Fetching ${function}($@)"
 		_value=$(${function} "$@")
 		ret=$?
-		_cache_set "${var}" "${key}" "${_value}"
+		if [ "${USE_CACHE_CALL}" -eq 1 ]; then
+			_cache_set "${var:?}" "${key?}" "${_value?}"
+		fi
 		setvar "${var_return}" "${_value}"
 	else
 		msg_dev "cache_call: Using cached ${function}($@)"
@@ -128,7 +130,7 @@ cache_call_sv() {
 	var="cached-${function}"
 	encode_args key "$@"
 
-	if [ ${USE_CACHE_CALL} -eq 0 ] || \
+	if [ "${USE_CACHE_CALL}" -eq 0 ] ||
 	    ! shash_get "${var}" "${key}" "${var_return}"; then
 		msg_dev "cache_call_sv: Fetching ${function}($@)"
 		sv_value=sv__null
@@ -139,7 +141,9 @@ cache_call_sv() {
 			# so ensure ret is >0
 			ret=76
 		fi
-		shash_set "${var}" "${key}" "${sv_value}"
+		if [ "${USE_CACHE_CALL}" -eq 1 ]; then
+			shash_set "${var:?}" "${key?}" "${sv_value?}"
+		fi
 		setvar "${var_return}" "${sv_value}"
 	else
 		msg_dev "cache_call_sv: Using cached ${function}($@)"
