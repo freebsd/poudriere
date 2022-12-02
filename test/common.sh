@@ -533,6 +533,9 @@ cleanup() {
 	if [ -n "${OVERLAYSDIR}" ]; then
 		rm -f "${OVERLAYSDIR}"
 	fi
+	if type test_cleanup >/dev/null 2>&1; then
+		test_cleanup
+	fi
 	# Avoid recursively cleaning up here
 	trap - EXIT SIGTERM
 	# Ignore SIGPIPE for messages
