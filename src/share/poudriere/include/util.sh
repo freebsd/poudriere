@@ -351,7 +351,7 @@ critical_start() {
 		if ! getvar "_crit_caught_${sig}" caught_sig; then
 			setvar "_crit_caught_${sig}" 0
 		fi
-		trap "_crit_caught_${sig}=1" "${sig}"
+		trap "{ _crit_caught_${sig}=1; } 2>/dev/null" "${sig}"
 		hash_set crit_saved_trap "${sig}-${_CRITSNEST}" "${saved_trap}"
 	done
 }
