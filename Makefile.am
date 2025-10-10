@@ -167,7 +167,7 @@ pkglibexec_PROGRAMS= \
 		     timeout \
 		     timestamp \
 		     write_atomic \
-		     @SH@
+		     @BUILD_SH@
 EXTRA_PROGRAMS= \
 		rm \
 		sh
@@ -412,3 +412,5 @@ SUBDIRS= . test
 
 installcheck-local:
 	$(MAKE) $(AM_MAKEFLAGS) check am_installcheck=1
+
+SH ?= $(BUILD_SH)

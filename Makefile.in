@@ -102,7 +102,7 @@ pkglibexec_PROGRAMS = cachec$(EXEEXT) cached$(EXEEXT) clock$(EXEEXT) \
 	locked_mkdir$(EXEEXT) nc$(EXEEXT) poudriered$(EXEEXT) \
 	ptsort$(EXEEXT) pwait$(EXEEXT) rename$(EXEEXT) @USE_RM@ \
 	setsid$(EXEEXT) timeout$(EXEEXT) timestamp$(EXEEXT) \
-	write_atomic$(EXEEXT) @SH@
+	write_atomic$(EXEEXT) @BUILD_SH@
 EXTRA_PROGRAMS = rm$(EXEEXT) sh$(EXEEXT)
 subdir = .
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
@@ -598,6 +598,7 @@ AUTOCONF = @AUTOCONF@
 AUTOHEADER = @AUTOHEADER@
 AUTOMAKE = @AUTOMAKE@
 AWK = @AWK@
+BUILD_SH = @BUILD_SH@
 CC = @CC@
 CCDEPMODE = @CCDEPMODE@
 CFLAGS = @CFLAGS@
@@ -654,7 +655,6 @@ PATH_SEPARATOR = @PATH_SEPARATOR@
 RANLIB = @RANLIB@
 SED = @SED@
 SET_MAKE = @SET_MAKE@
-SH = @SH@
 SHELL = @SHELL@
 STRIP = @STRIP@
 USE_RM = @USE_RM@
@@ -4039,6 +4039,8 @@ poudriere: src/bin/poudriere.in
 
 installcheck-local:
 	$(MAKE) $(AM_MAKEFLAGS) check am_installcheck=1
+
+SH ?= $(BUILD_SH)
 
 # Tell versions [3.59,3.63) of GNU make to not export all variables.
 # Otherwise a system limit (for SysV at least) may be exceeded.
