@@ -1326,6 +1326,11 @@ exit_handler() {
 	exec </dev/null
 
 	if was_a_bulk_run; then
+		# MY_JOBID may incorrectly be set if we got here
+		# via crashed_build() in main process.
+		case "$$" in
+		"$(getpid)") unset MY_JOBID ;;
+		esac
 		log_stop
 		# build_queue may have done cd MASTER_DATADIR/pool,
 		# but some of the cleanup here assumes we are
