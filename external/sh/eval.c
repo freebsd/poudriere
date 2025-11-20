@@ -57,6 +57,7 @@ __FBSDID("$FreeBSD$");
 #include "parser.h"
 #include "jobs.h"
 #include "eval.h"
+#include "main.h"
 #include "builtins.h"
 #include "options.h"
 #include "exec.h"
@@ -999,7 +1000,7 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 		    cmd->ncmd.redirect == NULL &&
 		    varlist.count == 0 &&
 		    (mode == FORK_FG || mode == FORK_NOJOB) &&
-		    !disvforkset() && !iflag && !mflag) {
+		    !disvforkset() && !iflag && !(rootshell && mflag)) {
 			vforkexecshell(jp, argv, environment(), path,
 			    cmdentry.u.index, flags & EV_BACKCMD ? pip : NULL);
 			goto parent;

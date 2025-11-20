@@ -37,6 +37,7 @@ TESTS=\
 	is_mount_name.sh \
 	is_mount_name_nullfs.sh \
 	list.sh \
+	sh_vfork.sh \
 	locks.sh \
 	locks_critical_section.sh \
 	locks_critical_section_nested.sh \
