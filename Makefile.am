@@ -166,6 +166,7 @@ pkglibexec_PROGRAMS= \
 		     setsid \
 		     timeout \
 		     timestamp \
+		     write_atomic \
 		     @SH@
 EXTRA_PROGRAMS= \
 		rm \
@@ -200,6 +201,10 @@ setsid_CFLAGS=		-DHAVE_ERR_H -DHAVE_NANOSLEEP
 timeout_SOURCES=	external/timeout/timeout.c
 timestamp_SOURCES=	src/libexec/poudriere/timestamp/timestamp.c
 timestamp_LDADD=	-lpthread
+write_atomic_SOURCES=	\
+			src/libexec/poudriere/write_atomic/mktemp.c \
+			src/libexec/poudriere/write_atomic/write_atomic.c
+write_atomic_CFLAGS=	$(AM_CFLAGS)
 
 sh_CFLAGS=		$(AM_CFLAGS) -Wno-extra \
 			-DSHELL -std=gnu99 -DVTABSIZE=1000 ${sh_hist_CFLAGS} \
@@ -243,7 +248,8 @@ sh_SOURCES+=		\
 			src/poudriere-sh/stat.c \
 			src/poudriere-sh/touch.c \
 			src/poudriere-sh/traps.c \
-			src/poudriere-sh/unlink.c
+			src/poudriere-sh/unlink.c \
+			$(write_atomic_SOURCES)
 
 noinst_PROGRAMS+=	external/sh/mknodes
 external_sh_mknodes_SOURCES= external/sh/mknodes.c

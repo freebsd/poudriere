@@ -1254,6 +1254,7 @@ calculate_duration() {
 	setvar "${var_return}" "${_duration}"
 }
 
+if ! type write_atomic >/dev/null 2>&1; then
 _write_atomic() {
 	local -; set +x
 	[ $# -eq 2 ] || eargs _write_atomic cmp destfile "< content"
@@ -1304,6 +1305,11 @@ write_atomic() {
 
 	_write_atomic 0 "${dest}" || return
 }
+else
+write_atomic_cmp() {
+	write_atomic -C "$@"
+}
+fi
 
 # Place environment requirements on entering a function
 # Using VALUE of re__null requires a variable is NOT SET

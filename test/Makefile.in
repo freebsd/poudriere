@@ -487,7 +487,8 @@ TESTS = builtins.sh cache.sh calculate_duration.sh display.sh \
 	read_blocking.sh read_file.sh relpath.sh relpath_common.sh \
 	shash_basic.sh stripansi.sh test_contexts.sh \
 	test_contexts_expand.sh timespec.sh timestamp.sh \
-	tmpdir_unusable.sh trap_save.sh $(JAIL_TESTS) prep.sh
+	tmpdir_unusable.sh trap_save.sh write_atomic.sh $(JAIL_TESTS) \
+	prep.sh
 JAIL_TESTS = \
 	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
@@ -1006,6 +1007,13 @@ tmpdir_unusable.sh.log: tmpdir_unusable.sh
 trap_save.sh.log: trap_save.sh
 	@p='trap_save.sh'; \
 	b='trap_save.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+write_atomic.sh.log: write_atomic.sh
+	@p='write_atomic.sh'; \
+	b='write_atomic.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
