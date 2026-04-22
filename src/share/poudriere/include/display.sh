@@ -240,8 +240,6 @@ display_output() {
 		done > "${_DISPLAY_TMP}.filtered"
 		rm -f "${awktmp}" "${awktmp}.in"
 	else
-		# using > rather than -o skips vfork which can't handle
-		# redirects
 		sort -t "${DISPLAY_SEP}" ${_DISPLAY_COLUMN_SORT} \
 		    -o "${_DISPLAY_TMP}.filtered" "${_DISPLAY_TMP}"
 	fi
