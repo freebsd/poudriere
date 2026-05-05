@@ -130,6 +130,22 @@ file passed to
 If not specified then
 .Xr pkg-repo 8
 will use default settings.
+When the ports tree is a git checkout,
+.Nm poudriere bulk
+appends an
+.Va extra
+object to the copy of this file it passes to
+.Xr pkg-repo 8
+with the
+.Va ports_top_git_hash
+and
+.Va ports_top_checkout_unclean
+keys, so the generated
+.Pa meta.conf
+records which ports tree commit the packages were built from.
+This requires
+.Xr pkg 8
+2.8.0 or later.
 .It Sy PKG_REPO_SIGNING_KEY
 The key used to sign the repository.
 See

@@ -693,7 +693,7 @@ repo_key_path() {
 
 build_repo() {
 	local origin pkg_repo_list_files hashcmd pkg_meta_mastermnt
-	local pkg_meta PKG_EXT
+	local pkg_meta PKG_EXT top_git_hash top_unclean
 
 	msg "Creating pkg repository"
 	if ! PKG_EXT='*' package_dir_exists_and_has_packages; then
@@ -720,14 +720,38 @@ build_repo() {
 	esac
 	run_hook pkgrepo sign "${PACKAGES:?}" "${PKG_REPO_SIGNING_KEY}" \
 	    "${PKG_REPO_FROM_HOST:-no}" "${PKG_REPO_META_FILE}"
+	pkg_meta=
+	pkg_meta_mastermnt=
+	rm -f "${MASTERMNT:?}/tmp/pkgmeta"
 	if [ -r "${PKG_REPO_META_FILE:-/nonexistent}" ]; then
+		cat "${PKG_REPO_META_FILE}" > "${MASTERMNT:?}/tmp/pkgmeta" ||
+		    err 1 "Unable to copy PKG_REPO_META_FILE"
 		pkg_meta="-m /tmp/pkgmeta"
 		pkg_meta_mastermnt="-m ${MASTERMNT:?}/tmp/pkgmeta"
-		install -m 0400 "${PKG_REPO_META_FILE}" \
-		    "${MASTERMNT:?}/tmp/pkgmeta"
-	else
-		pkg_meta=
-		pkg_meta_mastermnt=
+	fi
+	# Record the ports tree git hash in the repository's meta.conf.
+	# pkg >= 2.8.0 keeps the 'extra' object and merges duplicate
+	# 'extra' blocks, so this is safe to append to a user meta file.
+	if shash_get ports_metadata top_git_hash top_git_hash; then
+		shash_get ports_metadata top_unclean top_unclean ||
+		    top_unclean=
+		if [ -z "${pkg_meta}" ]; then
+			echo "version = 2;" > "${MASTERMNT:?}/tmp/pkgmeta"
+			pkg_meta="-m /tmp/pkgmeta"
+			pkg_meta_mastermnt="-m ${MASTERMNT:?}/tmp/pkgmeta"
+		fi
+		{
+			echo
+			echo "extra = {"
+			echo "	ports_top_git_hash = \"${top_git_hash}\";"
+			if [ -n "${top_unclean}" ]; then
+				echo "	ports_top_checkout_unclean = \"${top_unclean}\";"
+			fi
+			echo "};"
+		} >> "${MASTERMNT:?}/tmp/pkgmeta"
+	fi
+	if [ -n "${pkg_meta}" ]; then
+		chmod 0400 "${MASTERMNT:?}/tmp/pkgmeta"
 	fi
 
 	remount_packages -o rw
