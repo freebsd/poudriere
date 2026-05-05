@@ -691,6 +691,59 @@ repo_key_path() {
 	esac
 }
 
+# Write the pkg-repo(8) meta file to dest.  It is the user-supplied
+# PKG_REPO_META_FILE, if any, with the ports tree git commit appended in
+# an 'extra' object.  pkg 2.8+ copies 'extra' into meta.conf, which
+# clients store in /var/db/pkg/repos/<repo>/meta on pkg update.  Older
+# pkg ignores it.  pkg merges duplicate keys so a user-supplied 'extra'
+# object is kept.
+# Returns 0 if dest was written and should be passed to pkg repo -m.
+pkg_repo_meta_write() {
+	[ "$#" -eq 2 ] || eargs pkg_repo_meta_write dest user_meta_file
+	local dest="$1"
+	local user_meta_file="$2"
+	local have_meta top_git_hash top_unclean
+
+	have_meta=0
+	rm -f "${dest:?}"
+	if [ -r "${user_meta_file:-/nonexistent}" ]; then
+		cat "${user_meta_file:?}" > "${dest:?}" ||
+		    err "${EX_IOERR}" "Failed to copy ${user_meta_file}"
+		have_meta=1
+	fi
+	case "${NO_GIT:+set}" in
+	"")
+		if shash_get ports_metadata top_git_hash top_git_hash; then
+			if ! shash_get ports_metadata top_unclean \
+			    top_unclean; then
+				top_unclean=
+			fi
+			case "${have_meta}" in
+			0)
+				echo "version = 2;" > "${dest:?}"
+				have_meta=1
+				;;
+			esac
+			{
+				echo
+				echo "extra {"
+				echo "  ports_top_git_hash = \"${top_git_hash}\";"
+				case "${top_unclean:+set}" in
+				set)
+					echo "  ports_top_checkout_unclean = \"${top_unclean}\";"
+					;;
+				esac
+				echo "}"
+			} >> "${dest:?}"
+		fi
+		;;
+	esac
+	case "${have_meta}" in
+	0) return 1 ;;
+	esac
+	chmod 0400 "${dest:?}"
+}
+
 build_repo() {
 	local origin pkg_repo_list_files hashcmd pkg_meta_mastermnt
 	local pkg_meta PKG_EXT
@@ -720,11 +773,10 @@ build_repo() {
 	esac
 	run_hook pkgrepo sign "${PACKAGES:?}" "${PKG_REPO_SIGNING_KEY}" \
 	    "${PKG_REPO_FROM_HOST:-no}" "${PKG_REPO_META_FILE}"
-	if [ -r "${PKG_REPO_META_FILE:-/nonexistent}" ]; then
+	if pkg_repo_meta_write "${MASTERMNT:?}/tmp/pkgmeta" \
+	    "${PKG_REPO_META_FILE-}"; then
 		pkg_meta="-m /tmp/pkgmeta"
 		pkg_meta_mastermnt="-m ${MASTERMNT:?}/tmp/pkgmeta"
-		install -m 0400 "${PKG_REPO_META_FILE}" \
-		    "${MASTERMNT:?}/tmp/pkgmeta"
 	else
 		pkg_meta=
 		pkg_meta_mastermnt=

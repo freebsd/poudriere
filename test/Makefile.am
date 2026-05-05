@@ -80,6 +80,7 @@ TESTS=\
 	parallel_run.sh \
 	pipe_func.sh \
 	pipe_hold.sh \
+	pkg_repo_meta_write.sh \
 	pkg_version.sh \
 	pkgqueue_basic.sh \
 	pkgqueue_build_and_test.sh \
