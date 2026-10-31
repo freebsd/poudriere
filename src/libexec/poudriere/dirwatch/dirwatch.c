@@ -63,6 +63,7 @@ dir_nonempty_fd(int fd)
 #endif
 	if ((d = fdopendir(fd)) == NULL) {
 		warnx("fdopendir()");
+		ret = -1;
 		goto out;
 	}
 	while ((ent = readdir(d))) {
