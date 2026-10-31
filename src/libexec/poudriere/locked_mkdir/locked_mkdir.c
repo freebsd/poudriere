@@ -440,7 +440,7 @@ retry_kevent:
 	    case -1:
 #ifdef SHELL
 		serrno = errno;
-		if ((timeout.tv_nsec > 0 || timeout.tv_nsec > 0) &&
+		if ((timeout.tv_sec > 0 || timeout.tv_nsec > 0) &&
 		    serrno == EINTR) {
 			sig = pendingsig;
 			if (sig == 0) {
