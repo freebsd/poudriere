@@ -9306,6 +9306,7 @@ gather_port_vars_process_depqueue() {
 		# XXX: https://github.com/freebsd/poudriere/issues/1121
 		case "${dep_flavor:+set}.${dep_subpkg:+set}" in
 		"".set)
+			queue=gqueue
 			msg_debug "Want to enqueue ${COLOR_PORT}${dep_originspec}${COLOR_RESET} rdep=${COLOR_PORT}${origin}${COLOR_RESET} into ${queue}"
 			gather_port_vars_process_depqueue_enqueue \
 			    "${originspec}" "${dep_originspec}" "${queue}" \
