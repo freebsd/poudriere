@@ -7323,6 +7323,7 @@ gather_port_vars_process_depqueue() {
 		fi
 
 		if [ -z "${dep_flavor}" ] && [ -n "${dep_subpkg}" ]; then
+			queue=gqueue
 			msg_debug "Want to enqueue ${COLOR_PORT}${dep_originspec}${COLOR_RESET} rdep=${COLOR_PORT}${origin}${COLOR_RESET} into ${queue}"
 			gather_port_vars_process_depqueue_enqueue \
 			    "${originspec}" "${dep_originspec}" "${queue}" \
