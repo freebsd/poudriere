@@ -370,7 +370,7 @@ $(cat -nvet "${_aexpected}")"
 }
 # This function may be called in "$@" contexts that do not use eval.
 assert_file() { _assert_file "" 0 "$@"; }
-assert_file_unordered() { _assert_file_unordered "" 1 "$@"; }
+assert_file_unordered() { _assert_file "" 1 "$@"; }
 alias assert_file="_assert_file \"${_LINEINFO_DATA:?}\" 0 "
 alias assert_file_unordered="_assert_file \"${_LINEINFO_DATA:?}\" 1 "
 
