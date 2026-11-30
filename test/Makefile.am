@@ -1,6 +1,7 @@
 MOSTLYCLEANFILES=
-MOSTLYCLEANFILES+=	$(TEST_LOGS:.log=.log.truss)
+MOSTLYCLEANFILES+=	$(TEST_LOGS:.log=*.log.truss)
 MOSTLYCLEANFILES+=	$(TEST_LOGS:.log=*.log)
+MOSTLYCLEANFILES+=	$(TEST_LOGS:.log=*.log.lock)
 MOSTLYCLEANFILES+=	prep.sh.trs prep.sh.log
 
 AM_TESTS_FD_STDERR=   4
@@ -23,6 +24,7 @@ TESTS=\
 	adjust_timeout.sh \
 	alarm.sh \
 	array.sh \
+	build_jail_json.sh \
 	builtins.sh \
 	builtins-cp.sh \
 	builtins-cut.sh \
@@ -58,6 +60,7 @@ TESTS=\
 	gsub.sh \
 	hash_basic.sh \
 	hash_stack.sh \
+	in_dir.sh \
 	jobs.sh \
 	list.sh \
 	locked_mkdir.sh \
@@ -179,6 +182,7 @@ JAIL_TESTS= \
 	bulk-build-skips-crashed-builder.sh \
 	bulk-build-skips.sh \
 	bulk-build-specific-bad-flavor.sh \
+	bulk-build-ulimits.sh \
 	bulk-flavor-FLAVORS-misordered.sh \
 	bulk-flavor-all-and-specific.sh \
 	bulk-flavor-default-dep-and-specific-listed.sh \
@@ -231,6 +235,7 @@ JAIL_TESTS= \
 	options-overlays.sh \
 	options-smoke.sh \
 	testport-all-flavors-failure.sh \
+	testport-build-after-bulk.sh \
 	testport-build-MOVED-default.sh \
 	testport-build-MOVED-flavor.sh \
 	testport-build-MOVED-to-default-flavor.sh \
@@ -246,6 +251,7 @@ JAIL_TESTS= \
 	testport-build-quick-pkg.sh \
 	testport-build-specific-flavor.sh \
 	testport-build-specific-port.sh \
+	testport-build-ulimits.sh \
 	testport-default-all-flavors-failure.sh \
 	testport-specific-bad-flavor-failure.sh
 

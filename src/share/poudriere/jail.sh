@@ -47,8 +47,9 @@ Parameters:
     -r newname    -- Rename a jail
 
 Options:
-    -b            -- Build the OS (for use with -m src)
-    -B            -- Build the pkgbase set (for use with -b or -m git/svn/...)
+    -b            -- Build the OS (only for use with -m src)
+    -B            -- Build the pkgbase set (only for use with -c, and
+                     -b -m src=path or -m git|svn)
     -q            -- Quiet (Do not print the header)
     -n            -- Print only jail name (for use with -l)
     -J n          -- Run buildworld in parallel with n jobs.
@@ -78,9 +79,9 @@ Options:
                      Only applies if TARGET_ARCH and HOST_ARCH are different.
 
 Options for -d:
-    -C clean      -- Clean remaining data existing in poudriere data directory.
-                     See poudriere(8) for more details. Can be one of:
-                       all, cache, logs, packages, wrkdirs
+    -C data      -- Clean remaining data existing in poudriere data directory.
+                     See poudriere-jail(8) for more details. Can be one of:
+                       all, cache, images, logs, packages, wrkdirs
     -y            -- Do not prompt for confirmation when deleting a jail.
 
 Options for -s and -k:
@@ -117,6 +118,7 @@ list_jail() {
 			_jget method ${name} method
 			_jget mnt ${name} mnt
 			_jget timestamp ${name} timestamp || :
+
 			if [ -r "${mnt}/usr/include/sys/param.h" ]; then
 				osversion=$(awk '/^\#define[[:blank:]]__FreeBSD_version/ {print $3}' "${mnt}/usr/include/sys/param.h")
 			else
@@ -143,49 +145,115 @@ list_jail() {
 }
 
 delete_jail() {
-	local cache_dir method
-	local cleandir depth
+	local method
 
 	if [ -z "${JAILNAME}" ]; then
 		usage JAILNAME
 	fi
-	jail_exists ${JAILNAME} || err 1 "No such jail: ${JAILNAME}"
-	if jail_runs ${JAILNAME}; then
+	if jail_runs "${JAILNAME}"; then
 		err 1 "Unable to delete jail ${JAILNAME}: it is running"
 	fi
 	msg_n "Removing ${JAILNAME} jail..."
-	method=$(jget ${JAILNAME} method)
-	if [ "${method}" = "null" ]; then
-		# Legacy jail cleanup. New jails don't create this file.
-		if [ -f "${JAILMNT:?}/etc/login.conf.orig" ]; then
-			mv -f ${JAILMNT:?}/etc/login.conf.orig \
-			    ${JAILMNT:?}/etc/login.conf
-			cap_mkdb ${JAILMNT:?}/etc/login.conf
+	if jail_exists ${JAILNAME}; then
+		method=$(jget ${JAILNAME} method)
+		if [ "${method}" = "null" ]; then
+			# Legacy jail cleanup. New jails don't create this file.
+			if [ -f "${JAILMNT:?}/etc/login.conf.orig" ]; then
+				mv -f ${JAILMNT:?}/etc/login.conf.orig \
+				    ${JAILMNT:?}/etc/login.conf
+				cap_mkdb ${JAILMNT:?}/etc/login.conf
+			fi
+		elif [ -n "${JAILMNT:+set}" ]; then
+			TMPFS_ALL=0 destroyfs ${JAILMNT:?} jail || :
 		fi
-	elif [ -n "${JAILMNT:+set}" ]; then
-		TMPFS_ALL=0 destroyfs ${JAILMNT:?} jail || :
 	fi
-	cache_dir="${POUDRIERE_DATA}/cache/${JAILNAME}-*"
-	rm -rfx ${POUDRIERED:?}/jails/${JAILNAME} ${cache_dir} \
-		${POUDRIERE_DATA:?}/.m/${JAILNAME}-* || :
+	rm -rfx "${POUDRIERED:?}/jails/${JAILNAME:?}" || :
+	find -x "${POUDRIERE_DATA:?}/.m/" -name "${JAILNAME:?}-*" \
+	    -maxdepth 1 -print0 |
+	    xargs -0 rm -rfx || :
 	echo " done"
-	if [ "${CLEANJAIL}" = "none" ]; then
+	clean_jail_data
+}
+
+_jail_clean() {
+	[ $# -ge 1 ] || eargs _jail_clean dir 'find_opts...'
+	local cleandir="$1"
+	shift
+	local cpath IFS
+
+	msg_n "Cleaning ${cleandir:?}:"
+	if [ ! -d "${cleandir:?}/" ]; then
+		echo " does not exist (skipped)"
 		return 0
 	fi
-	msg_n "Cleaning ${JAILNAME} data..."
-	case ${CLEANJAIL} in
-		all) cleandir="${POUDRIERE_DATA}" ;;
-		cache) cleandir="${POUDRIERE_DATA}/cache"; depth=1 ;;
-		logs) cleandir="${POUDRIERE_DATA}/logs"; depth=5 ;;
-		packages) cleandir="${POUDRIERE_DATA}/packages"; depth=1 ;;
-		wrkdirs) cleandir="${POUDRIERE_DATA}/wkdirs"; depth=1 ;;
-	esac
-	if [ -n "${cleandir}" ]; then
-		find -x "${cleandir:?}/" -name "${JAILNAME}-*" \
-		    ${depth:+-maxdepth ${depth}} -print0 | \
-		    xargs -0 rm -rfx || :
-	fi
+	find -x "${cleandir:?}/" \
+	    -name "${JAILNAME:?}-*" \
+	    "$@" \
+	    -print |
+	while IFS= read -r cpath; do
+		echo -n " ${cpath#${cleandir}/}..."
+		rm -rfx "${cpath:?}" || :
+	done
 	echo " done"
+}
+
+clean_jail_data() {
+	[ $# -eq 0 ] || eargs clean_jail_data
+	local clean_opt
+
+	case "${CLEANJAIL}" in
+	none) return 0 ;;
+	esac
+	msg "Cleaning ${JAILNAME:?} data..."
+	# Avoid duplicate cleanup if all is specified.
+	case " ${CLEANJAIL} " in
+	*" all "*) CLEANJAIL=all ;;
+	esac
+	for clean_opt in ${CLEANJAIL}; do
+		# 'all' used to find -x data/ but every subdir could be a
+		# different zfs dataset. Expand out to avoid that and keep
+		# logic simple.
+		case "${clean_opt}" in
+		all|cache)
+			_jail_clean "${POUDRIERE_DATA:?}/cache" -maxdepth 1
+			;;
+		esac
+		case "${clean_opt}" in
+		all|images)
+			_jail_clean "${POUDRIERE_DATA:?}/images" -maxdepth 1
+			;;
+		esac
+		case "${clean_opt}" in
+		all|logs)
+			local log_path_top POUDRIERE_BUILD_TYPE
+
+			POUDRIERE_BUILD_TYPE="bulk"
+			_log_path_top log_path_top
+			_jail_clean "${POUDRIERE_DATA:?}/logs" -maxdepth 2
+			_jail_clean "${log_path_top:?}/latest-per-pkg" \
+			    -maxdepth 3
+			msg_n "Rebuilding HTML JSON for top-level..."
+			if slock_acquire -q "json_top" 60; then
+				build_top_json || :
+				slock_release "json_top"
+				echo " done"
+			else
+				echo " skipped (locked by another process)"
+			fi
+			;;
+		esac
+		case "${clean_opt}" in
+		all|packages)
+			_jail_clean "${POUDRIERE_DATA:?}/packages" -maxdepth 1
+			;;
+		esac
+		case "${clean_opt}" in
+		all|wrkdirs)
+			_jail_clean "${POUDRIERE_DATA:?}/wrkdirs" -maxdepth 1
+			;;
+		esac
+	done
+	msg "Cleaning ${JAILNAME} data... done"
 }
 
 cleanup_new_jail() {
@@ -215,6 +283,9 @@ rename_jail() {
 	local cache_dir
 
 	jail_exists ${JAILNAME} || err 1 "No such jail: ${JAILNAME}"
+	[ "${NEWJAILNAME#*.*}" = "${NEWJAILNAME}" ] ||
+		err 1 "The jailname cannot contain a period (.). See jail(8)"
+	check_name_hyphen jail "${NEWJAILNAME}"
 	msg_n "Renaming '${JAILNAME}' in '${NEWJAILNAME}'"
 	mv ${POUDRIERED:?}/jails/${JAILNAME} ${POUDRIERED:?}/jails/${NEWJAILNAME}
 	cache_dir="${POUDRIERE_DATA:?}/cache/${JAILNAME}-*"
@@ -232,7 +303,7 @@ update_pkgbase() {
 		make_jobs="${MAKE_JOBS}"
 	fi
 
-	msg "Starting make update-packages"
+	msg "Starting make update-packages..."
 	env ${PKG_REPO_SIGNING_KEY:+PKG_REPO_SIGNING_KEY="${PKG_REPO_SIGNING_KEY}"} IGNORE_OSMAJOR=y \
 		${MAKE_CMD} -C "${SRC_BASE}" ${make_jobs} update-packages \
 			KERNCONF="${KERNEL}" DESTDIR="${destdir:?}" \
@@ -258,8 +329,20 @@ update_pkgbase() {
 	esac
 }
 
+_pkgbase_get_osversion() {
+	local _pkgbase_major_version _pkgbase_minior_version
+	_pkgbase_major_version="${VERSION%%-*}"
+	_pkgbase_minior_version="${_pkgbase_major_version#*.}"
+	_pkgbase_major_version="${_pkgbase_major_version%.*}"
+	# Unlikely to be needed but check if the minor version is two digits and otherwise pad it out
+	if [ "${#_pkgbase_minior_version}" -eq 1 ]; then
+		_pkgbase_minior_version="0${_pkgbase_minior_version}"
+	fi
+	echo -n "-o OSVERSION=${_pkgbase_major_version}${_pkgbase_minior_version}000"
+}
+
 update_jail() {
-	local pkgbase
+	local jail_created_with_build_pkgbase BUILD_PKGBASE
 
 	METHOD=$(jget ${JAILNAME} method)
 	: ${SRCPATH:=$(jget ${JAILNAME} srcpath || echo)}
@@ -272,8 +355,15 @@ update_jail() {
 		METHOD="${METHOD_DEF}"
 		jset ${JAILNAME} method ${METHOD}
 	fi
-	msg "Upgrading using ${METHOD}"
+	msg "Upgrading using ${METHOD}..."
+	# -B / BUILD_PKGBASE being set in this context may lead to
+	# *build_pkgbase()* being called rather than *update_pkgbase()*.
+	# Set pkgbase based on whether the jail was *created* with -B and
+	# use that later for update_pkgbase() if so.
+	BUILD_PKGBASE=0
+	jail_created_with_build_pkgbase="$(jget "${JAILNAME}" pkgbase || echo 0)"
 	: ${KERNEL:=$(jget ${JAILNAME} kernel || echo)}
+	validate_b_and_B_flags
 	case ${METHOD} in
 	ftp|http|ftp-archive)
 		local FREEBSD_UPDATE fu_bin fu_basedir fu_bdhash fu_workdir version
@@ -373,13 +463,18 @@ update_jail() {
 		create_jail
 		;;
 	pkgbase)
+		local _pkgbase_osversion
+		if [ -n "${VERSION}" ] && [ "${VERSION}" != "${VERSION%-*}" ]; then
+			_pkgbase_osversion=$(_pkgbase_get_osversion "${VERSION}")
+		fi
 		VERSION=$(jget ${JAILNAME} version | cut -d '.' -f 1)
 		[ -z "${ARCH}" ] && ARCH=$(jget ${JAILNAME} arch)
-		pkg -o IGNORE_OSVERSION=yes -o ABI="FreeBSD:${VERSION}:${ARCH}" -o REPOS_DIR="${JAILMNT}/etc/pkg" -r "${JAILMNT}" update || \
+		pkg -o IGNORE_OSVERSION=yes -o ABI="FreeBSD:${VERSION}:${ARCH#*.}" ${_pkgbase_osversion} -o REPOS_DIR="${JAILMNT}/etc/pkg" -r "${JAILMNT}" update || \
 			err 1 "pkg update failed"
-		pkg -o IGNORE_OSVERSION=yes -o ABI="FreeBSD:${VERSION}:${ARCH}" -o REPOS_DIR="${JAILMNT}/etc/pkg" -r "${JAILMNT}" upgrade -y || \
+		pkg -o IGNORE_OSVERSION=yes -o ABI="FreeBSD:${VERSION}:${ARCH#*.}" ${_pkgbase_osversion} -o REPOS_DIR="${JAILMNT}/etc/pkg" -r "${JAILMNT}" upgrade -y || \
 			err 1 "pkg upgrade failed"
 		markfs clean ${JAILMNT}
+		RELEASE=$(update_version)
 		;;
 	csup|null|tar)
 		err 1 "Upgrade is not supported with ${METHOD}; to upgrade, please delete and recreate the jail"
@@ -388,8 +483,8 @@ update_jail() {
 		err 1 "Unsupported method"
 		;;
 	esac
-	pkgbase=$(jget ${JAILNAME} pkgbase)
-	if [ -n "${pkgbase}" ] && [ "${pkgbase}" -eq 1 ]; then
+	if [ -n "${jail_created_with_build_pkgbase}" ] &&
+	    [ "${jail_created_with_build_pkgbase}" -eq 1 ]; then
 		setup_src_conf "make"
 		setup_src_conf "src"
 		setup_src_conf "src-env"
@@ -406,12 +501,22 @@ update_jail() {
 installworld() {
 	local make_jobs
 	local destdir="${JAILMNT}"
+	local objtop
 
 	if [ ${JAIL_OSVERSION} -gt 1100086 ]; then
 		make_jobs="${MAKE_JOBS}"
 	fi
 
-	msg "Starting make installworld"
+	msg "Starting make installworld..."
+	objtop="$(${MAKE_CMD} -C "${SRC_BASE:?}" -V OBJTOP || echo)"
+	if [ -z "${objtop}" ] ||
+	    [ ! -e "${objtop}/toolchain-metadata.mk" ]; then
+		case "${METHOD}" in
+		src=*)
+			msg_warn "No completed build found.  Did you mean to pass in -b?"
+			;;
+		esac
+	fi
 	${MAKE_CMD} -C "${SRC_BASE}" ${make_jobs} installworld \
 	    DESTDIR=${destdir:?} DB_FROM_SRC=1 ${MAKEWORLDARGS} || \
 	    err 1 "Failed to 'make installworld'"
@@ -421,7 +526,7 @@ installworld() {
 	${MAKE_CMD} -C "${SRC_BASE}" ${make_jobs} DESTDIR=${destdir:?} \
 	    distribution ${MAKEWORLDARGS} || err 1 "Failed to 'make distribution'"
 	if [ -n "${KERNEL}" ]; then
-		msg "Starting make installkernel"
+		msg "Starting make installkernel..."
 		${MAKE_CMD} -C "${SRC_BASE}" ${make_jobs} installkernel \
 		    KERNCONF="${KERNEL}" NO_INSTALLEXTRAKERNELS=no DESTDIR=${destdir:?} ${MAKEWORLDARGS} || \
 		    err 1 "Failed to 'make installkernel'"
@@ -438,7 +543,7 @@ build_pkgbase() {
 		make_jobs="${MAKE_JOBS}"
 	fi
 
-	msg "Starting make packages"
+	msg "Starting make packages..."
 	env ${PKG_REPO_SIGNING_KEY:+PKG_REPO_SIGNING_KEY="${PKG_REPO_SIGNING_KEY}"} \
 		${MAKE_CMD} -C "${SRC_BASE}" ${make_jobs} packages \
 			KERNCONF="${KERNEL}" DESTDIR=${destdir:?} \
@@ -541,13 +646,13 @@ buildworld() {
 
 	setup_build_env
 
-	msg "Starting make buildworld with ${PARALLEL_JOBS} jobs"
+	msg "Starting make buildworld with ${PARALLEL_JOBS} jobs..."
 	${MAKE_CMD} -C ${SRC_BASE} buildworld ${MAKE_JOBS} \
 	    ${MAKEWORLDARGS} || err 1 "Failed to 'make buildworld'"
 	BUILTWORLD=1
 
 	if [ -n "${KERNEL}" ]; then
-		msg "Starting make buildkernel with ${PARALLEL_JOBS} jobs"
+		msg "Starting make buildkernel with ${PARALLEL_JOBS} jobs..."
 		${MAKE_CMD} -C ${SRC_BASE} buildkernel ${MAKE_JOBS} \
 			KERNCONF="${KERNEL}" ${MAKEWORLDARGS} || \
 			err 1 "Failed to 'make buildkernel'"
@@ -577,7 +682,7 @@ build_native_xtools() {
 	    [ ! -f "${XDEV_SRC}/Makefile.inc1" ]; then
 		err 1 "${XDEV_SRC} must be a working src tree to build native-xtools. Perhaps you meant to specify -X?"
 	fi
-	msg "Starting make native-xtools with ${PARALLEL_JOBS} jobs in ${XDEV_SRC}"
+	msg "Starting make native-xtools with ${PARALLEL_JOBS} jobs in ${XDEV_SRC}..."
 	# Can use -DNO_NXBTOOLCHAIN if we just ran buildworld to reuse the
 	# toolchain already just built.
 	${MAKE_CMD} -C ${XDEV_SRC} native-xtools ${MAKE_JOBS} \
@@ -622,22 +727,26 @@ install_from_src() {
 	local var_version_extra="$1"
 	local cpignore_flag cpignore
 
+	cpignore_flag=
+	cpignore=
 	msg_n "Copying ${SRC_BASE} to ${JAILMNT}/usr/src..."
-	mkdir -p ${JAILMNT}/usr/src
-	if [ -f ${JAILMNT}/usr/src/.cpignore ]; then
+	mkdir -p "${JAILMNT:?}/usr/src"
+	# Support user-supplied .cpignore.
+	if [ -f "${SRC_BASE:?}/.cpignore" ]; then
 		cpignore_flag="-x"
 	else
-		cpignore=$(mktemp -t cpignore)
+		cpignore="$(mktemp -t cpignore)" ||
+		    err 1 "install_from_src: mktemp failed"
 		cpignore_flag="-X ${cpignore}"
 		# Ignore some files
-		cat > ${cpignore} <<-EOF
+		cat > "${cpignore:?}" <<-EOF
 		.git
 		.svn
 		EOF
 	fi
-	do_clone -r ${cpignore_flag} "${SRC_BASE:?}" "${JAILMNT:?}/usr/src"
+	do_clone_del -r ${cpignore_flag} "${SRC_BASE:?}" "${JAILMNT:?}/usr/src"
 	if [ -n "${cpignore}" ]; then
-		rm -f "${cpignore}"
+		rm -f "${cpignore:?}"
 	fi
 	echo " done"
 	check_kernconf
@@ -648,6 +757,8 @@ install_from_src() {
 	else
 		buildworld
 		installworld
+		# We do not want this running during an update. We will
+		# run update_pkgbase() for that later in update_jail().
 		if [ ${BUILD_PKGBASE} -eq 1 ]; then
 			build_pkgbase
 		fi
@@ -673,11 +784,18 @@ install_from_vcs() {
 	if [ ${UPDATE} -eq 0 ]; then
 		case ${METHOD} in
 		svn*)
-			msg_n "Checking out the sources with ${METHOD}..."
+			# !! Any changes here should be considered for ports.sh too.
+			if [ -n "${quiet}" ]; then
+				msg_n "Checking out the sources with ${METHOD}..."
+			else
+				msg "Checking out the sources with ${METHOD}..."
+			fi
 			${SVN_CMD} ${quiet} checkout \
 			    ${SVN_FULLURL}/${VERSION} ${SRC_BASE} || \
 			    err 1 " fail"
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			if [ -n "${SRCPATCHFILE}" ]; then
 				msg_n "Patching the sources with ${SRCPATCHFILE}"
 				${SVN_CMD} ${quiet} patch ${SRCPATCHFILE} \
@@ -690,33 +808,52 @@ install_from_vcs() {
 			if [ -n "${SRCPATCHFILE}" ]; then
 				err 1 "Patch files not supported with git, please use feature branches"
 			fi
-			msg_n "Checking out the sources with ${METHOD}..."
+			if [ -n "${quiet}" ]; then
+				msg_n "Checking out the sources with ${METHOD}..."
+			else
+				msg "Checking out the sources with ${METHOD}..."
+			fi
 			${GIT_CMD} clone ${GIT_DEPTH} ${quiet} \
 			    ${VERSION:+-b ${VERSION}} ${GIT_FULLURL} \
 			    ${SRC_BASE} || \
 			    err 1 " fail"
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			# No support for patches, using feature branches is recommanded"
 			;;
 		esac
 	else
 		case ${METHOD} in
 		svn*)
-			msg_n "Updating the sources with ${METHOD}..."
+			# !! Any changes here should be considered for ports.sh too.
+			if [ -n "${quiet}" ]; then
+				msg_n "Updating the sources with ${METHOD}..."
+			else
+				msg "Updating the sources with ${METHOD}..."
+			fi
 			${SVN_CMD} upgrade ${SRC_BASE} 2>/dev/null || :
 			${SVN_CMD} ${quiet} update -r ${TORELEASE:-head} ${SRC_BASE} || err 1 " fail"
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			;;
 		git*)
 			# !! Any changes here should be considered for ports.sh too.
-			msg_n "Updating the sources with ${METHOD}..."
+			if [ -n "${quiet}" ]; then
+				msg_n "Updating the sources with ${METHOD}..."
+			else
+				msg "Updating the sources with ${METHOD}..."
+			fi
 			${GIT_CMD} -C ${SRC_BASE} pull --rebase ${quiet} || \
 			    err 1 " fail"
 			if [ -n "${TORELEASE}" ]; then
 				${GIT_CMD} -C ${SRC_BASE} checkout \
 				    ${quiet} "${TORELEASE}" || err 1 " fail"
 			fi
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			;;
 		esac
 	fi
@@ -917,10 +1054,15 @@ install_from_tar() {
 
 install_from_pkgbase() {
 	msg_n "Installing ${VERSION} ${ARCH} from ${SOURCES_URL} ..."
+	local _pkgbase_major_version _pkgbase_osversion _pkgbase_kernel
+	_pkgbase_major_version="${VERSION%%.*}"
+	if [ -n "${VERSION}" ] && [ "${VERSION}" != "${VERSION%-*}" ]; then
+		_pkgbase_osversion=$(_pkgbase_get_osversion "${VERSION}")
+	fi
 	mkdir -p "${JAILMNT}/etc/pkg"
 	cat <<EOF > "${JAILMNT}/etc/pkg/pkgbase.conf"
 pkgbase: {
-  url: "${SOURCES_URL%/}/FreeBSD:${VERSION}:${ARCH}/${PKGBASEREPO#/}"
+  url: "${SOURCES_URL%/}/FreeBSD:${_pkgbase_major_version}:${ARCH#*.}/${PKGBASEREPO#/}"
   mirror_type: "${PKGBASEMIRROR}"
   enabled: yes
 }
@@ -948,16 +1090,60 @@ FreeBSD-base: {
 }
 EOF
 
-	pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${VERSION}:${ARCH}" -r ${JAILMNT}/ update
+	pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${_pkgbase_major_version}:${ARCH#*.}" ${_pkgbase_osversion} -r ${JAILMNT}/ update || \
+	    err 1 "pkg update failed"
 	# Omit the man/debug/kernel/src and tests packages, unneeded for us.
-	pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${VERSION}:${ARCH}" -r ${JAILMNT}/ search -qCx '^FreeBSD-.*' | grep -vE -- '-man|-dbg|-kernel-|-tests|-src-' | xargs pkg -o REPOS_DIR="${JAILMNT}/etc/pkg" -r ${JAILMNT}/ install -y
-	pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${VERSION}:${ARCH}" -r ${JAILMNT}/ search -q '^FreeBSD-src-sys' | xargs pkg -o REPOS_DIR="${JAILMNT}/etc/pkg" -r ${JAILMNT}/ install -y
+	pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${_pkgbase_major_version}:${ARCH#*.}" ${_pkgbase_osversion} -r ${JAILMNT}/ search -qCx '^FreeBSD-.*' | grep -vE -- '-man|-dbg|-kernel-|-tests|-src-' | xargs pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${_pkgbase_major_version}:${ARCH#*.}" ${_pkgbase_osversion} -r ${JAILMNT}/ install -yU
+	pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${_pkgbase_major_version}:${ARCH#*.}" ${_pkgbase_osversion} -r ${JAILMNT}/ search -q '^FreeBSD-src-sys' | xargs pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${_pkgbase_major_version}:${ARCH#*.}" ${_pkgbase_osversion}  -r ${JAILMNT}/ install -yU
 	if [ -n "${KERNEL}" ]; then
-		pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${VERSION}:${ARCH}" -r ${JAILMNT}/ install -y FreeBSD-kernel-"${KERNEL}" || \
-			err 1 "Failed to install FreeBSD-kernel-${KERNEL}"
+		# Kernel package names are lowercase, e.g. FreeBSD-kernel-generic.
+		_pkgbase_kernel="$(echo "${KERNEL}" | tr '[:upper:]' '[:lower:]')"
+		pkg -o IGNORE_OSVERSION=yes -o REPOS_DIR="${JAILMNT}/etc/pkg" -o ABI="FreeBSD:${_pkgbase_major_version}:${ARCH#*.}" ${_pkgbase_osversion} -r ${JAILMNT}/ install -yU FreeBSD-kernel-"${_pkgbase_kernel}" || \
+			err 1 "Failed to install FreeBSD-kernel-${_pkgbase_kernel}"
 	fi
 
 	rm "${JAILMNT}/etc/pkg/FreeBSD2.conf"
+}
+
+validate_b_and_B_flags() {
+	case "${BUILD:-0}" in
+	1)
+		case "${METHOD}" in
+		# -b is an implied no-op for vcs installs
+		git*|svn*) ;;
+		# -b is required to build with -m src
+		src=*) ;;
+		*)
+			err "${EX_USAGE}" \
+			    "-b is only used with -m src"
+			;;
+		esac
+		;;
+	esac
+	case "${BUILD_PKGBASE:-0}" in
+	1)
+		case "${METHOD}" in
+		svn*|git*) ;;
+		src=*)
+			case "${BUILD:-0}" in
+			1) ;;
+			0)
+				err "${EX_USAGE}" \
+				    "-m src with -B requires -b"
+				;;
+			esac
+			;;
+		*)
+			err "${EX_USAGE}" \
+			    "-B only works with -m git|svn, or -m src= with -b"
+			;;
+		esac
+		if [ -z "${KERNEL}" ]; then
+			err "${EX_USAGE}" \
+			    "pkgbase build needs a kernel specified with -K"
+		fi
+		;;
+	esac
 }
 
 create_jail() {
@@ -965,6 +1151,7 @@ create_jail() {
 
 	[ "${JAILNAME#*.*}" = "${JAILNAME}" ] ||
 		err 1 "The jailname cannot contain a period (.). See jail(8)"
+	check_name_hyphen jail "${JAILNAME}"
 
 	if [ "${METHOD}" = "null" ]; then
 		case "${JAILMNT:+set}" in
@@ -1015,6 +1202,8 @@ create_jail() {
 	else
 		SRC_BASE="${JAILMNT}/usr/src"
 	fi
+
+	validate_b_and_B_flags
 
 	case ${METHOD} in
 	ftp|http|gjb|ftp-archive|freebsdci|url=*)
@@ -1343,7 +1532,7 @@ while getopts "bBiJ:j:v:a:z:m:nf:M:sdkK:lqcip:r:uU:t:z:P:S:DxXC:y" FLAG; do
 			set_command create
 			;;
 		C)
-			CLEANJAIL=${OPTARG}
+			CLEANJAIL="${CLEANJAIL:+${CLEANJAIL} }${OPTARG}"
 			;;
 		d)
 			set_command delete
@@ -1444,10 +1633,6 @@ if ! svn_git_checkout_method "${SOURCES_URL}" "${METHOD}" \
 	esac
 fi
 
-if [ -z "${KERNEL}" ] && [ "${BUILD_PKGBASE}" -eq 1 ]; then
-    err 1 "pkgbase build need a kernel"
-fi
-
 case "${COMMAND}" in
 	create)
 		[ ${VERBOSE} -gt 0 ] || quiet="-q"
@@ -1475,7 +1660,6 @@ case "${COMMAND}" in
 		fi
 		export MASTERNAME=${JAILNAME}-${PTNAME}${SETNAME:+-${SETNAME}}
 		_mastermnt MASTERMNT
-		export MASTERMNT
 		info_jail
 		;;
 	list)
@@ -1488,7 +1672,6 @@ case "${COMMAND}" in
 		maybe_run_queued "${saved_argv}"
 		export MASTERNAME=${JAILNAME}-${PTNAME}${SETNAME:+-${SETNAME}}
 		_mastermnt MASTERMNT
-		export MASTERMNT
 		jail_runs ${MASTERNAME} ||
 		    msg "Jail ${MASTERNAME} not running, but cleaning up anyway"
 		jail_stop
@@ -1502,7 +1685,6 @@ case "${COMMAND}" in
 		maybe_run_queued "${saved_argv}"
 		export MASTERNAME=${JAILNAME}-${PTNAME}${SETNAME:+-${SETNAME}}
 		_mastermnt MASTERMNT
-		export MASTERMNT
 		IMMUTABLE_BASE=no jail_start "${JAILNAME}" "${PTNAME}" \
 		    "${SETNAME}"
 		JNETNAME="n"
@@ -1511,7 +1693,9 @@ case "${COMMAND}" in
 		if [ -z "${JAILNAME}" ]; then
 			usage JAILNAME
 		fi
-		jail_exists ${JAILNAME} || err 1 "No such jail: ${JAILNAME}"
+		if ! jail_exists "${JAILNAME}"; then
+			msg_warn "Jail does not exist. Proceeding with cleanup."
+		fi
 		if [ -z "${YES}" ]; then
 			confirm_if_tty "Are you sure you want to delete the jail?" || \
 			    err 1 "Not deleting jail"

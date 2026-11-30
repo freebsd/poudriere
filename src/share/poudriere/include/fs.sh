@@ -153,7 +153,11 @@ do_clone() {
 do_clone_del() {
 	[ $# -ge 2 ] || eargs do_clone_del [-r] [-x | -X cpignore ] src dst
 
-	_do_clone "-s0 -f" "$@"
+	# We used to do -f here to _force_ overwriting destination files,
+	# but -V was intended to check before writing.
+	# Both were removed because they are unnecessarily harsh and
+	# expensive.
+	_do_clone "-s0" "$@"
 }
 
 rollback_file() {
@@ -379,8 +383,9 @@ clonefs() {
 			src="${_relpath_common_dir1:?}"
 			dst="${_relpath_common_dir2:?}"
 
-			cpignore="$(mktemp -ut clone.cpignore)"
-			skippaths="$(nullfs_paths "${mnt}")"
+			cpignore="$(mktemp -t clone.cpignore)" ||
+			    err 1 "clonefs: mktemp failed"
+			skippaths="$(nullfs_paths)"
 			skippaths="${skippaths} /proc"
 			skippaths="${skippaths} /usr/src"
 			skippaths="${skippaths} /usr/lib/debug"
@@ -391,13 +396,13 @@ clonefs() {
 					echo "${src}${skippath}"
 				done
 				echo ".cpignore"
-			} > "${cpignore}"
+			} > "${cpignore:?}"
 			;;
 		esac
 		do_clone -r ${cpignore:+-X "${cpignore}"} "${from}" "${mnt:?}"
 		case "${snap}" in
 		"clean")
-			rm -f "${cpignore}"
+			rm -f "${cpignore:?}"
 			echo "${DATADIR_NAME}" >> "${mnt:?}/.cpignore"
 			;;
 		esac
@@ -406,8 +411,7 @@ clonefs() {
 }
 
 nullfs_paths() {
-	[ $# -eq 1 ] || eargs nullfs_paths mnt
-	local mnt="${1}"
+	[ $# -eq 0 ] || eargs nullfs_paths
 	local nullpaths
 
 	nullpaths="${NULLFS_PATHS}"
@@ -439,6 +443,10 @@ destroyfs() {
 			if ! umount -n "${mnt:?}" 2>/dev/null; then
 				umount -f "${mnt:?}" 2>/dev/null || :
 			fi
+			# The directory should be empty but if it is not
+			# then do not be fatal. There is leftover junk
+			# from a previous build that was shadowed this run.
+			rmdir "${mnt:?}" || :
 		fi
 	else
 		case "${NO_ZFS:+set}" in

@@ -164,6 +164,15 @@ _err() {
 	local exit_status="${2-}"
 	local msg="${3-}"
 
+	# unwind in_dir()
+	case "${ID_OLDPWD:+set}" in
+	set)
+		if cd "${ID_OLDPWD}"; then
+			ID_OLDPWD=
+		fi
+		;;
+	esac
+
 	if [ -n "${CRASHED:-}" ]; then
 		case "$#" in
 		[012]) ;;
@@ -558,6 +567,8 @@ msg_level() {
 }
 
 _mastermnt() {
+	[ $# -eq 1 ] || eargs _mastermnt MASTERMNT
+	local _mastermnt_var_name="$1"
 	local -; set -u
 	local hashed_name mnt mnttest mnamelen testpath mastername
 
@@ -567,7 +578,7 @@ _mastermnt() {
 
 	# Avoid : which causes issues with PATH for non-jailed commands
 	# like portlint in testport.
-	mastername="${MASTERNAME}"
+	mastername="${MASTERNAME:?}"
 	_gsub_badchars "${mastername}" ":" mastername
 	mnt="${POUDRIERE_DATA:?}/.m/${mastername}/ref"
 	case "${NOLINUX:+set}" in
@@ -576,11 +587,11 @@ _mastermnt() {
 	esac
 	mnttest="${mnt:?}${testpath}"
 
-	if [ "${FORCE_MOUNT_HASH}" = "yes" ] || \
+	if [ "${FORCE_MOUNT_HASH-}" = "yes" ] || \
 	    [ ${#mnttest} -ge $((mnamelen - 1)) ]; then
-		hashed_name=$(sha256 -qs "${MASTERNAME}" | \
+		hashed_name=$(sha256 -qs "${MASTERNAME:?}" | \
 		    awk '{print substr($0, 0, 6)}')
-		mnt="${POUDRIERE_DATA}/.m/${hashed_name}/ref"
+		mnt="${POUDRIERE_DATA:?}/.m/${hashed_name}/ref"
 		mnttest="${mnt}${testpath}"
 		if [ ${#mnttest} -ge $((mnamelen - 1)) ]; then
 			err 1 "Mountpath '${mnt}' exceeds system MNAMELEN limit of ${mnamelen}. Unable to mount. Try shortening BASEFS."
@@ -589,11 +600,12 @@ _mastermnt() {
 	fi
 
 	# MASTERMNT=
-	setvar "$1" "${mnt:?}"
-	MASTERMNTREL="${mnt:?}"
-	add_relpath_var MASTERMNTREL
+	setvar "${_mastermnt_var_name:?}" "${mnt:?}"
+	# MASTERMNTREL=
+	setvar "${_mastermnt_var_name:?}REL" "${mnt:?}"
+	add_relpath_var "${_mastermnt_var_name:?}REL"
 	# MASTERMNTROOT=
-	setvar "${1}ROOT" "${mnt%/ref}"
+	setvar "${_mastermnt_var_name:?}ROOT" "${mnt%/ref}"
 }
 
 _my_path() {
@@ -857,19 +869,47 @@ stat_humanize() {
 	    awk -f ${AWKPREFIX}/humanize.awk
 }
 
+# cases that callers care about:
+# - unexpected error encountered:
+#   * ret > 0
+# - no files were found:
+#   * $files_cnt_var == 0
+# - files were deleted:
+#   * $files_deleted_bool_var == 1
+#   * $files_cnt_var > 0
+# - files would be deleted if not in dry-run.
+#   * DRY_RUN == 1
+#   * $files_deleted_bool_var == 0
+#   * $files_cnt_var > 0
+# - files would be deleted but the prompt was not confirmed.
+#   * $files_deleted_bool_var == 0
+#   * $files_cnt_var > 0
 do_confirm_delete() {
-	[ $# -eq 4 ] || eargs do_confirm_delete badfiles_list \
-	    reason_plural_object answer DRY_RUN
+	[ $# -eq 6 ] || eargs do_confirm_delete badfiles_list \
+	    reason_plural_object answer DRY_RUN \
+	    'files_cnt_var|""' 'files_deleted_bool_var|""'
 	local filelist="$1"
 	local reason="$2"
 	local answer="$3"
 	local DRY_RUN="$4"
-	local file_cnt count hsize ret
+	local dcd_files_cnt_var="$5"
+	local dcd_files_deleted_bool_var="$6"
+	local dcd_files_cnt hsize
 
-	count_lines "${filelist:?}" file_cnt
-	if [ "${file_cnt}" -eq 0 ]; then
-		msg "No ${reason} to cleanup"
-		return 2
+	case "${dcd_files_deleted_bool_var:+set}" in
+	set)
+		setvar "${dcd_files_deleted_bool_var:?}" "0" || return
+		;;
+	esac
+	count_lines "${filelist:?}" dcd_files_cnt
+	case "${dcd_files_cnt_var:+set}" in
+	set)
+		setvar "${dcd_files_cnt_var:?}" "${dcd_files_cnt:?}" || return
+		;;
+	esac
+	if [ "${dcd_files_cnt}" -eq 0 ]; then
+		msg "No ${reason} to cleanup."
+		return 0
 	fi
 
 	msg_n "Calculating size for found files..."
@@ -881,14 +921,14 @@ do_confirm_delete() {
 
 	msg "These ${reason} will be deleted:"
 	cat "${filelist:?}"
-	count_lines "${filelist:?}" count
-	msg "Removing these ${count} ${reason} will free: ${hsize}"
+	msg "Removing these ${dcd_files_cnt} ${reason} will free: ${hsize}"
 
-	if [ ${DRY_RUN} -eq 1 ];  then
+	case "${DRY_RUN-}" in
+	1)
 		msg "Dry run: not cleaning anything."
-		return 3
-	fi
-
+		answer="no"
+		;;
+	esac
 	case "${answer}" in
 	"")
 		if prompt "Proceed?"; then
@@ -896,18 +936,19 @@ do_confirm_delete() {
 		fi
 		;;
 	esac
-
-	ret=0
 	case "${answer}" in
 	"yes")
 		msg_n "Removing files..."
 		remove_many_file "${filelist:?}" rm -rf ||
 		    err 1 "Failed to delete files"
 		echo " done"
-		ret=1
+		case "${dcd_files_deleted_bool_var:+set}" in
+		set)
+			setvar "${dcd_files_deleted_bool_var:?}" "1" || return
+			;;
+		esac
 		;;
 	esac
-	return ${ret}
 }
 
 setup_jexec_limits()  {
@@ -916,7 +957,8 @@ setup_jexec_limits()  {
 	local pkgbase_varname limit_var
 
 	_gsub_var_name "${pkgbase:?}" pkgbase_varname
-	for limit_var in EXECUTION_TIME FILES MEMORY; do
+	# MAX_FILES_ MAX_MEMORY_ MAX_EXECUTION_TIME_ MAX_MEMORY_BYTES_
+	for limit_var in EXECUTION_TIME FILES MEMORY MEMORY_BYTES; do
 		if isset "MAX_${limit_var:?}_${pkgbase_varname:?}"; then
 			getvar "MAX_${limit_var:?}_${pkgbase_varname:?}" \
 			    MAX_${limit_var:?}
@@ -924,11 +966,21 @@ setup_jexec_limits()  {
 	done
 	# Subtle but the `+set` rather than `:+set` allows
 	# `MAX_type_pkgbase=` to override the global value.
-	case "${MAX_MEMORY+set}${MAX_FILES+set}" in
+	case "${MAX_MEMORY+set}${MAX_MEMORY_BYTES+set}${MAX_FILES+set}" in
 	*set*)
 		JEXEC_LIMITS=1
 		;;
 	esac
+}
+
+inhost() {
+	local MASTERMNT MASTERMNTREL MASTERMNTROOT INJAIL_HOST
+
+	MASTERMNT=
+	MASTERMNTREL=
+	MASTERMNTROOT=
+	INJAIL_HOST=1
+	"$@"
 }
 
 injail() {
@@ -958,7 +1010,6 @@ injail_direct() {
 	case "${name}" in
 	"") err 1 "No jail setup" ;;
 	esac
-	unset MAX_MEMORY_BYTES
 	case "${JEXEC_LIMITS:-0}" in
 	1)
 		case "${MAX_MEMORY:+set}" in
@@ -969,6 +1020,7 @@ injail_direct() {
 		;;
 	0)
 		unset MAX_FILES
+		unset MAX_MEMORY_BYTES
 		;;
 	esac
 	${JEXEC_SETSID-} /usr/sbin/jexec \
@@ -1007,17 +1059,17 @@ jstart() {
 		"host.hostname=${BUILDER_HOSTNAME-${name}}" \
 		${network} ${JAIL_PARAMS-} ||
 	    err 1 "jstart: Failed to start jail ${name:?}" \
-		"${network:+network="'${network}'"}" \
-		"${JAIL_PARAMS:+JAIL_PARAMS="'${JAIL_PARAMS}'"}"
+		"${network:+network='${network}'}" \
+		"${JAIL_PARAMS:+JAIL_PARAMS='${JAIL_PARAMS}'}"
 	# Allow networking in -n jail
 	jail -c persist "name=${name}-n" \
 		"path=${mpath:?}" \
 		"host.hostname=${BUILDER_HOSTNAME-${name}}" \
 		${IPARGS:?} ${JAIL_PARAMS-} ${JAIL_NET_PARAMS-} ||
 	    err 1 "jstart: Failed to start networking jail ${name:?}-n" \
-		"${JAIL_PARAMS:+JAIL_PARAMS="'${JAIL_PARAMS}'"}" \
+		"${JAIL_PARAMS:+JAIL_PARAMS='${JAIL_PARAMS}'}" \
 		"${IPARGS:+IPARGS='${IPARGS}'}" \
-		"${JAIL_NET_PARAMS:+JAIL_NET_PARAMS="'${JAIL_NET_PARAMS}'"}"
+		"${JAIL_NET_PARAMS:+JAIL_NET_PARAMS='${JAIL_NET_PARAMS}'}"
 	return 0
 }
 
@@ -1327,7 +1379,7 @@ run_hook_file() {
 		    PACKAGES="${PACKAGES-}" \
 		    PACKAGES_ROOT="${PACKAGES_ROOT-}" \
 		    VERBOSE="${VERBOSE:-0}" \
-		    /bin/sh "${hookfile:?}" "${event}" "$@"
+		    /bin/sh "${hookfile:?}" "${event}" "$@" < /dev/null
 	) || err 1 "Hook ${hookfile} for '${hook}:${event}' returned non-zero"
 	return 0
 }
@@ -1513,6 +1565,8 @@ buildlog_start() {
 	echo "Host OSVERSION: ${HOST_OSVERSION}"
 	echo "Jail OSVERSION: ${JAIL_OSVERSION}"
 	echo "Builder Id: ${MY_BUILDER_ID}"
+	echo "Builder jail path: ${mnt:?}"
+	echo "Ref jail path: ${MASTERMNT:?}"
 	echo "Job Idx: ${MY_JOB_IDX}"
 	echo "Jail Id (no networking)  : $(jls -j ${jname} jid || :)"
 	echo "Jail Name (no networking): ${jname}"
@@ -2229,7 +2283,7 @@ _siginfo_handler() {
 		    }')
 		EOF
 		for j in ${BUILDERS}; do
-			# Ignore error here as the zfs dataset may not be cloned yet.
+			# Ignore error here as the ZFS dataset may not be cloned yet.
 			_bget status ${j} status || status=
 			# Skip builders not started yet
 			case "${status}" in
@@ -2334,7 +2388,7 @@ jail_runs() {
 	[ $# -eq 1 ] || eargs jail_runs jname
 	local jname="$1"
 
-	jls -j "$jname" >/dev/null 2>&1
+	jls -d name 2>&1 | grep -q "^${jname}-\$" 2>&1
 }
 
 porttree_list() {
@@ -2493,7 +2547,7 @@ common_mtree() {
 	./var/db/ports
 	./wrkdirs
 	EOF
-	nullpaths="$(nullfs_paths "${mnt}")"
+	nullpaths="$(nullfs_paths)"
 	for dir in ${nullpaths}; do
 		echo ".${dir}"
 	done
@@ -2577,6 +2631,7 @@ markfs() {
 					.${HOME}
 					./tmp
 					./var/crash/*.core
+					./var/db/pkg/local.*
 					./var/tmp
 					EOF
 					;;
@@ -2641,7 +2696,7 @@ do_jail_mounts() {
 	esac
 
 	# Mount some paths read-only from the ref-jail if possible.
-	nullpaths="$(nullfs_paths "${mnt}")"
+	nullpaths="$(nullfs_paths)"
 	if have_builtin mkdir; then
 		for nullpath in ${nullpaths}; do
 			mkdir -p "${mnt:?}${nullpath:?}"
@@ -2796,6 +2851,10 @@ enter_interactive() {
 		enabled: no,
 		priority: 100
 	}
+	pkgbase: {
+		enabled: no,
+		priority: 100
+	}
 
 	local: {
 		url: "file:///packages",
@@ -2845,7 +2904,7 @@ enter_interactive() {
 		cat >> "${MASTERMNT:?}/etc/motd" <<-EOF
 		ORIGIN:			${port:?}
 		PORTDIR:		${portdir:?}
-		WRKDIR:			$(injail make -C "${portdir:?}" -V WRKDIR)
+		WRKDIR:			$(injail make -C "${portdir:?}" ${flavor:+FLAVOR=${flavor}} -V WRKDIR)
 		EOF
 		case "${flavor:+set}" in
 		set)
@@ -3475,7 +3534,7 @@ check_emulation() {
 	local wanted_arch="${2}"
 
 	if need_emulation "${wanted_arch}"; then
-		msg "Cross-building ports for ${wanted_arch} on ${real_arch} requires QEMU"
+		msg "Using QEMU for cross-buildiing ${wanted_arch} on ${real_arch}"
 		[ -x "${BINMISC}" ] || \
 		    err 1 "Cannot find ${BINMISC}. Install ${BINMISC} and restart"
 		EMULATOR=$(${BINMISC} lookup ${wanted_arch#*.} 2>/dev/null | \
@@ -3758,6 +3817,18 @@ unset_cross_env() {
 	unset OSVERSION
 }
 
+check_name_hyphen() {
+	[ $# -eq 2 ] || eargs check_name_hyphen kind name
+	local kind="$1"
+	local name="$2"
+
+	case "${name}" in
+	*-*)
+		msg_warn "Using a hyphen (-) in a ${kind} name is not recommended; it can cause ambiguity when parsing the build name."
+		;;
+	esac
+}
+
 jail_start() {
 	[ $# -ge 2 ] || eargs jail_start name ptname setname
 	local name=$1
@@ -3777,13 +3848,10 @@ jail_start() {
 	fi
 
 	case "${MASTERMNT:+set}" in
-	set)
-		tomnt="${MASTERMNT}"
-		;;
-	*)
-		_mastermnt tomnt
-		;;
+	set) ;;
+	*) err 1 "jail_start: MASTERMNT is expected to be set." ;;
 	esac
+	tomnt="${MASTERMNT:?}"
 	_jget arch ${name} arch || err 1 "Missing arch metadata for jail"
 	get_host_arch host_arch
 	_jget mnt ${name} mnt || err 1 "Missing mnt metadata for jail"
@@ -3801,11 +3869,7 @@ jail_start() {
 		needkld="${needkld} sem"
 	fi
 
-	case "${setname}" in
-	*-*)
-		msg_warn "Using '-' in a SETNAME is not recommended as it causes ambiguities with parsing the build name of ${MASTERNAME}"
-		;;
-	esac
+	check_name_hyphen set "${setname}"
 
 	if [ "${DISTFILES_CACHE}" != "no" -a ! -d "${DISTFILES_CACHE}" ]; then
 		err 1 "DISTFILES_CACHE directory does not exist. (cf.  poudriere.conf)"
@@ -4597,6 +4661,7 @@ download_from_repo_check_pkg() {
 	    $1 == pkgbase {
 		    # Trim out PKG_NO_VERSION_FOR_DEPS missing version
 		    sub(/-\(null\)$/, "", $2)
+		    sub(/-$/, "", $2)
 		    print $2
 		    printed=1
 	    }
@@ -4723,6 +4788,10 @@ download_from_repo() {
 		enabled: no,
 		priority: 100
 	}
+	pkgbase: {
+		enabled: no,
+		priority: 100
+	}
 
 	Poudriere: {
 		url: ${packagesite},
@@ -4761,17 +4830,17 @@ download_from_repo() {
 	# (like pkg rquery -U), and it uses various locking that isn't needed
 	# here. Grab all the options for comparison.
 	remote_all_options=$(mktemp -t remote_all_options)
-	injail ${pkg_bin} rquery -U '%n %Ok %Ov' > "${remote_all_options}"
+	injail ${pkg_bin} rquery -U -e '%#O > 0' '%n %Ok %Ov' > "${remote_all_options}"
 	remote_all_pkgs=$(mktemp -t remote_all_pkgs)
 	injail ${pkg_bin} rquery -U '%n %n-%v %?O' > "${remote_all_pkgs}"
 	remote_all_deps=$(mktemp -t remote_all_deps)
-	injail ${pkg_bin} rquery -U '%n %dn-%dv' > "${remote_all_deps}"
+	injail ${pkg_bin} rquery -U -e '%#d > 0' '%n %dn-%dv' > "${remote_all_deps}"
 	remote_all_annotations=$(mktemp -t remote_all_annotations)
 	remote_all_cats=$(mktemp -t remote_all_cats)
 	case "${IGNORE_OSVERSION-}" in
 	"yes") ;;
 	*)
-		injail ${pkg_bin} rquery -U '%n %At %Av' > "${remote_all_annotations}"
+		injail ${pkg_bin} rquery -U -e '%#A > 0' '%n %At %Av' > "${remote_all_annotations}"
 		injail ${pkg_bin} rquery -U '%n %C' > "${remote_all_cats}"
 		;;
 	esac
@@ -5034,7 +5103,7 @@ sanity_check_pkg() {
 	displayed_warning=0
 	for dep_pkgname in ${compiled_deps_pkgnames}; do
 		case "${dep_pkgname}" in
-		*"-(null)")
+		*"-(null)"|*-)
 			# Dependency generated with PKG_NO_VERSION_FOR_DEPS
 			# which means this package doesn't care about any
 			# specific dependency's version.
@@ -5111,7 +5180,7 @@ check_leftovers() {
 
 	( cd "${mnt:?}" && \
 	    mtree -X "${MASTER_DATADIR:?}/mtree.preinstexclude${PORTTESTING}" \
-	    -f "${MNT_DATADIR:?}/mtree.preinst" -p . ) | \
+	    -f "${MNT_DATADIR:?}/mtree.preinst" -p . ) | tee /dev/stderr | \
 	    while mapfile_read_loop_redir l; do
 		local changed read_again
 
@@ -5235,17 +5304,17 @@ gather_distfiles() {
 
 	from="$(realpath "$5")"
 	to="$(realpath "$6")"
-	# Can't remove the values as other ports may have us as a special.
-	shash_get originspec-dist_subdir "${originspec}" sub || sub=
-	shash_get originspec-dist_allfiles "${originspec}" dists || dists=
 	originspec_decode "${originspec}" origin flavor subpkg
 	case "${pkgname}" in
 	"")
 		# Recursive gather_distfiles()
-		shash_get originspec-pkgname "${originspec}" pkgname || \
+		get_pkgname_from_originspec "${originspec}" pkgname ||
 		    err 1 "gather_distfiles: Could not find PKGNAME for ${COLOR_PORT}${originspec}${COLOR_RESET}"
 		;;
 	esac
+	# Can't remove the values as other ports may have us as a special.
+	shash_get pkgname-dist_subdir "${pkgname}" sub || sub=
+	shash_get pkgname-dist_allfiles "${pkgname}" dists || dists=
 	shash_get pkgname-depend_specials "${pkgname}" specials || specials=
 
 	job_msg_dev "${COLOR_PORT}${origin}${flavor:+@${flavor}}${subpkg:+~${subpkg}} | ${pkgname_main}${COLOR_RESET}: distfiles ${from} -> ${to}"
@@ -5382,7 +5451,11 @@ build_port() {
 	local max_execution_time allownetworking
 	local NEED_ROOT PREFIX MAX_FILES
 	local JEXEC_SETSID
+	local pkg_stage pkg_stage_real pkg_target
 	local -
+
+	pkgname_is_valid "${pkgname}" ||
+	    err 1 "build_port: Invalid PKGNAME '${pkgname}'"
 
 	_my_path mnt
 	_log_path log
@@ -5553,7 +5626,7 @@ build_port() {
 			# Skip for all linux ports, they are not safe
 			*"linux"*) ;;
 			*)
-				msg "Checking shared library dependencies"
+				msg "Checking shared library dependencies..."
 				cleanenv injail "${PKG_BIN}" query '%Fp' "${pkgname}" | \
 				    cleanenv injail xargs readelf -d 2>/dev/null | \
 				    grep NEEDED | sort -u
@@ -5672,7 +5745,7 @@ build_port() {
 			job_build_status "stage-qa" "${originspec}" "${pkgname}"
 			if ! cleanenv injail /usr/bin/env DEVELOPER=1 \
 			    ${PORT_FLAGS:=-S "${PORT_FLAGS}"} \
-			    /usr/bin/make -C ${portdir} ${MAKE_ARGS} \
+			    /usr/bin/make -C ${portdir} ${flavor:+FLAVOR=${flavor}} ${MAKE_ARGS} \
 			    stage-qa; then
 				msg "Error: stage-qa failures detected"
 				if [ "${PORTTESTING_FATAL}" != "no" ]; then
@@ -5686,7 +5759,7 @@ build_port() {
 			if ! cleanenv injail /usr/bin/env \
 			    ${PORT_FLAGS:+-S "${PORT_FLAGS}"} \
 			    DEVELOPER=1 \
-			    /usr/bin/make -C ${portdir} ${MAKE_ARGS} \
+			    /usr/bin/make -C ${portdir} ${flavor:+FLAVOR=${flavor}} ${MAKE_ARGS} \
 			    check-plist; then
 				msg "Error: check-plist failures detected"
 				if [ "${PORTTESTING_FATAL}" != "no" ]; then
@@ -5818,13 +5891,40 @@ build_port() {
 		esac
 	done
 
-	if [ -d "${PACKAGES}/.npkg/${pkgname}" ]; then
+	pkg_stage="${PACKAGES}/.npkg/${pkgname}"
+	if [ -d "${pkg_stage}" ]; then
 		# everything was fine we can copy the package to the package
 		# directory
-		find "${PACKAGES:?}/.npkg/${pkgname}" \
-		    -mindepth 1 \( -type f -or -type l \) |
+		# Only the pkg bootstrap needs package-manager compatibility links.
+		pkg_stage_real=
+		case "${port}" in
+		ports-mgmt/pkg|ports-mgmt/pkg-devel)
+			pkg_stage_real="$(realpath -q "${pkg_stage}")" ||
+			    err 1 "build_port: realpath ${pkg_stage}"
+			;;
+		esac
+		{
+			case "${pkg_stage_real}" in
+			"") ;;
+			*)
+				# Process links first so their targets are still in staging.
+				find "${pkg_stage}" -mindepth 1 -type l
+				;;
+			esac
+			find "${pkg_stage}" -mindepth 1 -type f
+		} |
 		    while mapfile_read_loop_redir pkg_path; do
-			pkg_file="${pkg_path#"${PACKAGES}/.npkg/${pkgname:?}"}"
+			if [ -L "${pkg_path}" ]; then
+				pkg_target="$(realpath -q "${pkg_path}" || :)"
+				case "${pkg_target}" in
+				"${pkg_stage_real:?}/"*) ;;
+				*)
+					msg_warn "Ignoring package symlink outside staging: ${pkg_path}"
+					continue
+					;;
+				esac
+			fi
+			pkg_file="${pkg_path#"${pkg_stage}"}"
 			pkg_base="${pkg_file%/*}"
 			mkdir -p "${PACKAGES:?}/${pkg_base:?}"
 			# rename as this is expected to be on the same
@@ -6627,6 +6727,16 @@ _build_pkg_fp() {
 	fi
 }
 
+pkgname_is_valid() {
+	[ $# -eq 1 ] || eargs pkgname_is_valid pkgname
+	local pkgname="$1"
+
+	case "${pkgname}" in
+	""|"."|".."|*/*) return 1 ;;
+	esac
+	return 0
+}
+
 build_pkg() {
 	[ "$#" -eq 1 ] || eargs build_pkg pkgname
 	local pkgname="$1"
@@ -6643,6 +6753,9 @@ build_pkg() {
 	local elapsed now originspec status
 	local PORTTESTING build_reason
 	local -
+
+	pkgname_is_valid "${pkgname}" ||
+	    err 1 "build_pkg: Invalid PKGNAME '${pkgname}'"
 
 	_my_path mnt
 	_my_name name
@@ -6746,8 +6859,8 @@ build_pkg() {
 		_tmpfs_blacklist_tmpdir tmpfs_blacklist_tmpdir
 		mkdir -p "${tmpfs_blacklist_tmpdir:?}"
 		tmpfs_blacklist_dir="$(\
-			TMPDIR="${tmpfs_blacklist_tmpdir:?}" \
-			mktemp -dt "${pkgname:?}")"
+		    mktemp -dt "${pkgname:?}" \
+		    -p "${tmpfs_blacklist_tmpdir:?}")"
 		${NULLMOUNT} "${tmpfs_blacklist_dir:?}" "${mnt:?}/wrkdirs"
 		echo "${tmpfs_blacklist_dir:?}" \
 		    > "${mnt:?}/.tmpfs_blacklist_dir"
@@ -7108,6 +7221,12 @@ deps_fetch_vars() {
 		err 1 "deps_fetch_vars: failed to get PKGNAME for ${COLOR_PORT}${originspec}${COLOR_RESET}"
 		;;
 	esac
+	if ! pkgname_is_valid "${_pkgname}"; then
+		msg_error "${COLOR_PORT}${origin}${COLOR_RESET} has invalid" \
+		    "PKGNAME '${_pkgname}'. Package names may not be empty," \
+		    "'.', '..', or contain '/'."
+		return 1
+	fi
 
 	# Validate PKGCATEGORY is proper to avoid:
 	# - Pkg not registering the dependency
@@ -7213,10 +7332,10 @@ deps_fetch_vars() {
 	set) shash_set pkgname-prefix "${_pkgname}" "${_prefix}" ;;
 	esac
 	case "${dist_subdir:+set}" in
-	set) shash_set originspec-dist_subdir "${originspec}" "${dist_subdir}" ;;
+	set) shash_set pkgname-dist_subdir "${_pkgname}" "${dist_subdir}" ;;
 	esac
 	case "${dist_allfiles:+set}" in
-	set) shash_set originspec-dist_allfiles "${originspec}" "${dist_allfiles}" ;;
+	set) shash_set pkgname-dist_allfiles "${_pkgname}" "${dist_allfiles}" ;;
 	esac
 	case "${_need_root:+set}" in
 	set) shash_set pkgname-need_root "${_pkgname}" "${_need_root}" ;;
@@ -7856,16 +7975,14 @@ determine_base_shlibs() {
 		find "${mnt:?}/lib" "${mnt:?}/usr/lib" \
 		    -maxdepth 1 \
 		    -type f \
-		    -name 'lib*.so*' \
-		    ! -name 'libprivate*' |
+		    -name 'lib*.so*' |
 		    awk -F/ '{print $NF}'
 
 		if [ -d "${mnt}/usr/lib32" ]; then
 			find "${mnt:?}/usr/lib32" \
 			    -maxdepth 1 \
 			    -type f \
-			    -name 'lib*.so*' \
-			    ! -name 'libprivate*' |
+			    -name 'lib*.so*' |
 			    awk -F/ '{print $NF ":32"}'
 		fi
 	} | sort | shash_write global baselibs
@@ -7947,7 +8064,7 @@ __package_recursive_deps() {
 		    dep_pkgname ||
 		    err 1 "package_recursive_deps: Failed to lookup pkgname for originspec=${dep_originspec} processing package ${pkgname}"
 		case "${dep_pkgname:?}" in
-		*"-(null)")
+		*"-(null)"|*-)
 			dep_pkgbase="${dep_pkgname%-*}"
 			for dep_pkgfile in \
 			    "${PACKAGES:?}/All/${dep_pkgbase:?}-"*.${PKG_EXT}; do
@@ -8054,27 +8171,27 @@ package_libdeps_satisfied() {
 	    paste -d ' ' -s -)"
 	msg_debug "${COLOR_PORT}${pkgname}${COLOR_RESET}: provides:" \
 	    "${deps_provided_shlibs}"
-	case "${deps_provided_shlibs:+set}" in
-	"")
-		if patternlist_match \
-		    "${ORPHAN_SHLIB_REBUILD_IGNORELIST-}" \
-		    "${pkgbase:?}"; then
-			job_msg_warn "${COLOR_PORT}${pkgname}${COLOR_RESET}" \
-			    "will NOT be rebuilt (ignorelisted) but it" \
-			    "misses all of its" \
-			    "shlibs. May need SHLIB_REQUIRE_IGNORE_GLOB."
-		else
-			ret=1
-			job_msg_warn "${COLOR_PORT}${pkgname}${COLOR_RESET}" \
-			    "will be rebuilt as it" \
-			    "misses all of its" \
-			    "shlibs. May need SHLIB_REQUIRE_IGNORE_GLOB."
-		fi
-		pls_reason="misses all of its shlibs (may need SHLIB_REQUIRE_IGNORE_GLOB)"
-		setvar "${pls_reasonvar:?}" "${pls_reason:?}" || return
-		return "${ret}"
-		;;
-	esac
+	# case "${deps_provided_shlibs:+set}" in
+	# "")
+	# 	if patternlist_match \
+	# 	    "${ORPHAN_SHLIB_REBUILD_IGNORELIST-}" \
+	# 	    "${pkgbase:?}"; then
+	# 		job_msg_warn "${COLOR_PORT}${pkgname}${COLOR_RESET}" \
+	# 		    "will NOT be rebuilt (ignorelisted) but it" \
+	# 		    "misses all of its" \
+	# 		    "shlibs. May need SHLIB_REQUIRE_IGNORE_GLOB."
+	# 	else
+	# 		ret=1
+	# 		job_msg_warn "${COLOR_PORT}${pkgname}${COLOR_RESET}" \
+	# 		    "will be rebuilt as it" \
+	# 		    "misses all of its" \
+	# 		    "shlibs. May need SHLIB_REQUIRE_IGNORE_GLOB."
+	# 	fi
+	# 	pls_reason="misses all of its shlibs (may need SHLIB_REQUIRE_IGNORE_GLOB)"
+	# 	setvar "${pls_reasonvar:?}" "${pls_reason:?}" || return
+	# 	return "${ret}"
+	# 	;;
+	# esac
 	shash_read_mapfile pkgname-shlibs_required "${pkgname:?}" \
 	    mapfile_handle ||
 	    err "${EX_SOFTWARE}" "package_libdeps_satisfied: Failed to lookup shlib_requires from ${pkgname} ret=$?"
@@ -9200,7 +9317,7 @@ gather_port_vars_process_depqueue() {
 }
 
 # We may gather metadata for more ports than we actually want to build.
-# In here will will compute the list of packages that we are actually
+# In here we will compute the list of packages that we are actually
 # interested in.
 compute_needed() {
 	[ "$#" -eq 0 ] || eargs compute_needed
@@ -10265,12 +10382,8 @@ prepare_ports() {
 		if [ ${CLEAN_LISTED} -eq 1 ]; then
 			local reason
 
-			if was_a_testport_run; then
-				reason="testport"
-			else
-				msg "-C specified, cleaning listed packages"
-				reason="-C"
-			fi
+			msg "-C specified, cleaning listed packages"
+			reason="-C"
 			delete_pkg_list=$(mktemp -t poudriere.cleanC)
 			delay_pipe_fatal_error
 			listed_pkgnames | while mapfile_read_loop_redir \
@@ -10297,8 +10410,7 @@ prepare_ports() {
 			case "${ATOMIC_PACKAGE_REPOSITORY}" in
 			yes) ;;
 			*)
-				if ! was_a_testport_run &&
-				    [ -s "${delete_pkg_list}" ]; then
+				if [ -s "${delete_pkg_list}" ]; then
 					confirm_if_tty "Are you sure you want to delete the listed packages?" ||
 					    err 1 "Not cleaning packages"
 				fi
@@ -11152,6 +11264,8 @@ esac
 : ${LC_COLLATE:=C}
 export LC_COLLATE
 
+: "${MAX_MEMORY:=}"
+: "${MAX_MEMORY_BYTES:=}"
 : ${MAX_FILES:=8192}
 : ${PIPE_FATAL_ERROR_FILE:="${POUDRIERE_TMPDIR:?}/pipe_fatal_error-$$"}
 HAVE_FDESCFS=0

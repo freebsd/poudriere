@@ -64,7 +64,7 @@ IN_TEST=1
 USE_DEBUG=yes
 SCRIPTPATH="${SCRIPTPREFIX}/${CMD}"
 : ${SCRIPTNAME:=runtest.sh}
-: "${BASEFS:="/var/tmp/poudriere/test/worktrees/${am_abs_top_srcdir:?}"}"
+: "${BASEFS:="/var/tmp/poudriere/test/worktrees/${am_abs_top_builddir:?}"}"
 POUDRIERE_ETC="${BASEFS}/etc"
 : ${HTML_JSON_UPDATE_INTERVAL:=15}
 
@@ -906,11 +906,6 @@ cleanup() {
 		rm -f "${TEST_CONTEXTS}"
 		;;
 	esac
-	case "${OVERLAYSDIR:+set}" in
-	set)
-		rm -f "${OVERLAYSDIR}"
-		;;
-	esac
 	if type test_cleanup >/dev/null 2>&1; then
 		test_cleanup
 	fi
@@ -1002,6 +997,16 @@ expect_error_on_stderr() {
 	# unexpectedly seen in a log.
 	capture_output_simple_stop
 	return "${ret}"
+}
+
+copy_git_init() {
+	[ $# -eq 2 ] || eargs srcdir dstdir
+	assert_true cp -R "$1/" "$2/"
+	assert_true git -C "$2" init -b main
+	assert_true git -C "$2" config user.name 'Poudriere Test'
+	assert_true git -C "$2" config user.email 'poudriere-test@example.org'
+	assert_true git -C "$2" add .
+	assert_true git -C "$2" commit -m "initial commit"
 }
 
 setup_traps cleanup

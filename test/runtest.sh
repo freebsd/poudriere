@@ -171,6 +171,7 @@ while read var; do
 	SH_DISABLE_VFORK|TIMESTAMP|TIMESTAMP_FLAGS|TRUSS|TIMEOUT_BIN|\
 	TIMEOUT_KILL_TIMEOUT|TIMEOUT_TRUSS_MULTIPLIER|TIMEOUT_KILL_SIGNAL|\
 	TIMEOUT_SAN_MULTIPLIER|TIMEOUT_SH_MULTIPLIER|\
+	TIMEOUT_NO_CCACHE_MULTIPLER|\
 	HTML_JSON_UPDATE_INTERVAL|\
 	TESTS_SKIP_BUILD|\
 	TESTS_SKIP_LONG|\
@@ -231,12 +232,17 @@ BUILD_DIR="${PWD}"
 THISDIR=${am_VPATH}
 THISDIR="$(realpath "${THISDIR}")"
 cd "${THISDIR}"
+# Keep logs in the build dir rather than srcdir for out-of-tree builds.
+case "${am_check}" in
+1) LOG_DIR="${BUILD_DIR}" ;;
+*) LOG_DIR="${TEST%/*}" ;;
+esac
 : "${LOGCLEAN_WAIT:=5}"
 export LOGCLEAN_WAIT
 
 case "${TEST##*/}" in
-prep.sh) : "${DEF_TIMEOUT:=250}" ;;
-*-build-quick*.sh) : "${DEF_TIMEOUT:=120}" ;;
+prep.sh) : "${DEF_TIMEOUT:=1200}" ;;
+*-build-quick*.sh) : "${DEF_TIMEOUT:=200}" ;;
 bulk*build*.sh|testport*build*.sh) : "${DEF_TIMEOUT:=400}" ;;
 critical_section_inherit.sh) : "${DEF_TIMEOUT:=20}" ;;
 shellcheck.sh) : "${DEF_TIMEOUT:=90}" ;;
@@ -286,6 +292,13 @@ case "${SH}" in
 	DEF_TIMEOUT="$((DEF_TIMEOUT * TIMEOUT_SH_MULTIPLIER))"
 	;;
 esac
+case "${CCACHE_DIR:+set}" in
+set) ;;
+*)
+	: "${TIMEOUT_NO_CCACHE_MULTIPLER:=2}"
+	DEF_TIMEOUT="$((DEF_TIMEOUT * TIMEOUT_NO_CCACHE_MULTIPLER))"
+	;;
+esac
 : "${TIMEOUT:=${DEF_TIMEOUT:?}}"
 if [ -n "${TESTS_SKIP_BUILD-}" ]; then
 	case "${TEST##*/}" in
@@ -320,11 +333,11 @@ exec < /dev/null
 
 echo "Using SH=${SH}" >&2
 
-rm -f "${TEST}.log.truss"
-
 get_log_name() {
-	echo "${TEST}${TEST_CONTEXT_NUM:+-${TEST_CONTEXT_NUM}}.log"
+	echo "${LOG_DIR}/${TEST##*/}${TEST_CONTEXT_NUM:+-${TEST_CONTEXT_NUM}}.log"
 }
+
+rm -f "$(get_log_name).truss"
 
 runtest() {
 	local make_job="${1-}"

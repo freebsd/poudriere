@@ -63,55 +63,25 @@ shash_get() {
 	local sg_var="$1"
 	local sg_key="$2"
 	local sg_var_return="$3"
-	local _shash_var_name _shash_var_path _f _sh_value _sh_values
-	local sg_ret sg_rret
-	local -
+	local _shash_var_name _shash_var_path _f _sh_value
+	local sg_ret
 
 	sg_ret=0
-	_sh_values=
 	_shash_var_path
 	_shash_var_name "${sg_var:?}" "${sg_key:?}"
-	# Ensure globbing is on
-	set +o noglob
-	# Don't glob the path.
-	for _f in "${_shash_var_path}"${_shash_var_name:?}; do
-		case "${_shash_var_path}${_shash_var_name:?}" in
-		*"*"*|*"["*|*"?"*)
-			case "${_f:?}" in
-			"${_shash_var_path}${_shash_var_name:?}")
-				# No file found
-				sg_ret=1
-				break
-			esac
-			;;
-		*)
-			;;
+	_f="${_shash_var_path}${_shash_var_name:?}"
+	case "${sg_var_return:?}" in
+	-)
+		readlines_file -- "${_f:?}" - || sg_ret=$?
+		;;
+	*)
+		readlines_file -- "${_f:?}" _sh_value || sg_ret=$?
+		case "${sg_ret}" in
+		0) ;;
+		*) _sh_value= ;;
 		esac
-		sg_rret=0
-		case "${sg_var_return:?}" in
-		-)
-			readlines_file -- "${_f:?}" - || sg_rret=$?
-			;;
-		*)
-			readlines_file -- "${_f:?}" _sh_value || sg_rret=$?
-			;;
-		esac
-		case "${sg_rret}" in
-		0)
-			case "${sg_var_return:?}" in
-			-) ;;
-			*) _sh_values="${_sh_values:+${_sh_values} }${_sh_value}" ;;
-			esac
-			;;
-		*)
-			sg_ret="${sg_rret}"
-			continue
-			;;
-		esac
-	done
-	case "${sg_var_return}" in
-	-) ;;
-	*) setvar "${sg_var_return}" "${_sh_values}" || return ;;
+		setvar "${sg_var_return}" "${_sh_value}" || return
+		;;
 	esac
 	return "${sg_ret}"
 }
@@ -125,27 +95,11 @@ shash_exists() {
 
 	_shash_var_path
 	_shash_var_name "${var:?}" "${key:?}"
-	# Ensure globbing is on
-	set +o noglob
-	# Don't glob the path.
-	for _f in "${_shash_var_path}"${_shash_var_name}; do
-		case "${_shash_var_path}${_shash_var_name:?}" in
-		*"*"*|*"["*|*"?"*)
-			case "${_f:?}" in
-			"${_shash_var_path}${_shash_var_name:?}")
-				# No file found
-				return 1
-			esac
-			;;
-		*)
-			;;
-		esac
-		if [ ! -r "${_f:?}" ]; then
-			return 1
-		fi
-		return 0
-	done
-	return 1
+	_f="${_shash_var_path}${_shash_var_name}"
+	if [ ! -r "${_f:?}" ]; then
+		return 1
+	fi
+	return 0
 }
 
 shash_set() {
@@ -220,7 +174,7 @@ shash_remove_var() {
 	local srv_var="$1"
 
 	# This assumes globbing works for shash.
-	shash_unset "${srv_var:?}" "*"
+	_shash_unset "${srv_var:?}" "*" 1
 }
 
 shash_remove() {
@@ -243,15 +197,33 @@ shash_remove() {
 shash_unset() {
 	local -; set +x
 	[ $# -eq 2 ] || eargs shash_unset var key
-	local var="$1"
-	local key="$2"
+	local su_var="$1"
+	local su_key="$2"
+
+	_shash_unset "${su_var}" "${su_key}" 0
+}
+
+# Globbing is allowed internally for shash_remove_var()
+_shash_unset() {
+	local -; set +x
+	[ $# -eq 3 ] || eargs _shash_unset var key allow_glob
+	local _shu_var="$1"
+	local _shu_key="$2"
+	local _shu_allow_glob="$3"
 	local _shash_var_path _shash_var_name
 
 	_shash_var_path
-	_shash_var_name "${var:?}" "${key:?}"
-	# Ensure globbing is on
-	set +o noglob
-	# Don't glob the path.
-	# shellcheck disable=SC2086
-	rm -f -- "${_shash_var_path}"${_shash_var_name:?}
+	_shash_var_name "${_shu_var:?}" "${_shu_key:?}"
+	case "${_shu_allow_glob}" in
+	1)
+		# Ensure globbing is on
+		set +o noglob
+		# Don't glob the path.
+		# shellcheck disable=SC2086
+		rm -f -- "${_shash_var_path}"${_shash_var_name:?}
+		;;
+	0)
+		rm -f -- "${_shash_var_path}${_shash_var_name:?}"
+		;;
+	esac
 }

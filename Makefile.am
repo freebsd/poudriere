@@ -166,6 +166,7 @@ pkglibexec_PROGRAMS= \
 		     setsid \
 		     timeout \
 		     timestamp \
+		     write_atomic \
 		     @BUILD_SH@
 EXTRA_PROGRAMS= \
 		rm \
@@ -204,14 +205,20 @@ timeout_SOURCES=	external/freebsd/bin/timeout/timeout.c
 timestamp_SOURCES=	src/libexec/poudriere/timestamp/timestamp.c
 timestamp_CFLAGS=	$(AM_CFLAGS) $(SAN_CFLAGS)
 timestamp_LDADD=	-lpthread
+write_atomic_SOURCES=	\
+			src/libexec/poudriere/write_atomic/mktemp.c \
+			src/libexec/poudriere/write_atomic/write_atomic.c
+write_atomic_CFLAGS=	$(AM_CFLAGS) $(SAN_CFLAGS)
 
 sh_CFLAGS=		$(AM_CFLAGS) -Wno-extra \
 			-DSHELL -std=gnu99 -DVTABSIZE=1000 ${sh_hist_CFLAGS} \
 			-Wno-unused-const-variable \
 			-include $(top_srcdir)/external/sh_compat/compat.h \
 			-I$(top_srcdir)/src \
+			-I$(top_builddir)/external/sh \
 			-I$(top_srcdir)/external/sh
 sh_CFLAGS+=		$(SAN_CFLAGS)
+EXTRA_DIST+=		external/sh_compat/compat.h
 sh_LDADD=		${sh_hist_LDADD} -lsbuf
 if MAINTAINER_MODE
 sh_hist_LDADD=		-ledit
@@ -233,6 +240,7 @@ sh_SOURCES+=		\
 			src/poudriere-sh/helpers.h \
 			src/poudriere-sh/mapfile.c \
 			src/poudriere-sh/traps.c
+EXTRA_DIST+=		src/poudriere-sh/pjobs.c
 # external builtins
 sh_SOURCES+=		external/freebsd/bin/chmod/chmod.c
 sh_SOURCES+=		$(clock_SOURCES)
@@ -253,6 +261,7 @@ sh_SOURCES+=		external/freebsd/usr.bin/stat/stat.c
 sh_SOURCES+=		external/freebsd/usr.bin/touch/touch.c
 sh_SOURCES+=		src/poudriere-sh/unlink.c
 sh_SOURCES+=		external/freebsd/usr.bin/wc/wc.c
+sh_SOURCES+=		$(write_atomic_SOURCES)
 noinst_PROGRAMS+=	external/sh/mknodes
 external_sh_mknodes_SOURCES= external/sh/mknodes.c
 external/sh/nodes.c: external/sh/mknodes \
@@ -389,13 +398,14 @@ poudriere: src/bin/poudriere.in
 	    which git >/dev/null 2>&1 && \
 	    [ -d "$$(git -C "$(top_srcdir)" rev-parse --git-dir)" ]; then \
 	    gitver=$$(git -C "$(top_srcdir)" describe --always --tags HEAD); \
-	    sed \
-	      -e "s,^\(POUDRIERE_VERSION\)=.*,\1='$${gitver}'," \
-	      -e "s,^\(USE_DEBUG\)=.*,\1='@USE_DEBUG@'," \
-	      ${.ALLSRC} > $@.tmp && mv -f $@.tmp $@; \
+	    pkgversion="$${gitver}"; \
 	else \
-	    cp -f ${.ALLSRC} $@; \
+	    pkgversion="$(PACKAGE_VERSION)"; \
 	fi; \
+	sed \
+	    -e "s,%PACKAGE_VERSION%,$${pkgversion}," \
+	    -e "s,%USE_DEBUG%,$(USE_DEBUG)," \
+	    ${.ALLSRC} > $@.tmp && mv -f $@.tmp $@; \
 	chmod +x $@
 
 SUBDIRS= . test

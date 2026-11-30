@@ -1,9 +1,6 @@
 set -e
 # Common setup for bulk test runs
 : ${ALL:=0}
-# Avoid injail() for port_var_fetch
-INJAIL_HOST=1
-
 : ${SCRIPTNAME:=${0}}
 
 . ./common.sh
@@ -72,7 +69,7 @@ cache_pkgnames() {
 	fi
 
 	# XXX: subpkg
-	cleanenv port_var_fetch_originspec "${originspec}" \
+	cleanenv inhost port_var_fetch_originspec "${originspec}" \
 	   PKGNAME pkgname \
 	   FLAVORS flavors \
 	   FLAVOR port_flavor \
@@ -87,7 +84,7 @@ cache_pkgnames() {
 		      flavor_default tmp x
 
 		originspec_encode originspec_default "${origin}" '' "${subpkg}"
-		cleanenv port_var_fetch_originspec "${originspec_default}" \
+		cleanenv inhost port_var_fetch_originspec "${originspec_default}" \
 		   PKGNAME pkgname_default \
 		   FLAVORS flavors_default \
 		   FLAVOR flavor_default || exit 99
@@ -932,39 +929,30 @@ do_poudriere() {
 }
 
 _setup_overlays() {
-	local omnt oname
+	local o omnt oname
 
+	REAL_OVERLAYS=
+	case "${OVERLAYS-}" in
+	"")
+		# Nothing to do
+		return 0
+		;;
+	esac
 	# Setup basic overlay to test-ports/overlay/ dir.
 	case "${OVERLAYSDIR-}" in
 	"/overlays")
-		OVERLAYSDIR="$(mktemp -ut overlays)"
+		OVERLAYSDIR="${PTMNT%/*}"
 		;;
 	esac
-	mkdir -p "${MASTERMNT:?}/${OVERLAYSDIR:?}"
-	REAL_OVERLAYS=
 	for o in ${OVERLAYS}; do
 		# This is the git checkout dir test-ports/${o}
 		omnt="${PTMNT%/*}/${o}"
 		[ -d "${omnt}" ] || continue
-		oname=$(echo "${omnt}" | tr '[./]' '_')
-		# A previous run may have already setup this overlay.
-		case "$(realpath -q "${MASTERMNT:?}/${OVERLAYSDIR:?}/${oname:?}" || :)" in
-		"$(realpath "${omnt}")")
-			REAL_OVERLAYS="${REAL_OVERLAYS:+${REAL_OVERLAYS} }${oname}"
-			continue
-			;;
-		esac
+		oname="${o}"
 		pset "${oname}" mnt "${omnt}"
 		pset "${oname}" method "-"
-		# We run port_var_fetch_originspec without a jail so can't use plain
-		# /overlays. Need to link the host path into our fake MASTERMNT path
-		# as well as link to the overlay portdir without nullfs.
-		#mkdir -p "${MASTERMNT:?}/${OVERLAYSDIR%/*}"
-		ln -hfs "${MASTERMNT:?}/${OVERLAYSDIR:?}" "${OVERLAYSDIR:?}"
-		ln -hfs "${omnt:?}" "${MASTERMNT:?}/${OVERLAYSDIR:?}/${oname:?}"
 		REAL_OVERLAYS="${REAL_OVERLAYS:+${REAL_OVERLAYS} }${oname}"
 	done
-	SAVE_OVERLAYS="${OVERLAYS}"
 	recache_pkgnames
 }
 
@@ -982,7 +970,7 @@ _setup_build() {
 	ALL_PKGNAMES=
 	ALL_ORIGINS=
 	if [ ${ALL} -eq 1 ]; then
-		LISTPORTS="$(set_pipefail; set -e; listed_ports | paste -s -d ' ' -)"
+		LISTPORTS="$(set_pipefail; set -e; inhost listed_ports | paste -s -d ' ' -)"
 		assert 0 "$?"
 	fi
 	LISTPORTS="$(sorted "${LISTPORTS}")"
@@ -1003,7 +991,7 @@ _setup_build() {
 	done
 	echo " done"
 	expand_origin_flavors "${LISTPORTS}" LISTPORTS_EXPANDED
-	fetch_global_port_vars || err 99 "Unable to fetch port vars"
+	inhost fetch_global_port_vars || err 99 "Unable to fetch port vars"
 	assert_not "null" "${P_PORTS_FEATURES-null}" "fetch_global_port_vars should work"
 	echo "Building: $(echo ${LISTPORTS_EXPANDED})"
 	newbuild
@@ -1368,9 +1356,10 @@ _assert_bulk_build_results() {
 		case "${pkgname}" in
 		"${TESTPKGNAME}")
 			# testport does not produce a package for the target
-			# port
-			assert_ret_not 0 [ -f "${file}" ]
-			assert 0 $? "Package should NOT exist: ${file}"
+			# port, but it should retain the existing one
+			# from before testport.
+			# assert_ret_not 0 [ -f "${file}" ]
+			# assert 0 $? "Package should NOT exist: ${file}"
 			continue
 			;;
 		esac
@@ -1496,7 +1485,7 @@ _assert_bulk_build_results() {
 		assert 0 $? "Unable to get origin from package: ${file}"
 		assert "${origin}" "${pkg_origin}" "Package origin should match for: ${file}"
 
-		pkg_flavor=$(${PKG_BIN} query -F "${file}" '%At %Av' |
+		pkg_flavor=$(${PKG_BIN} query -F "${file}" -e '%#A > 0' '%At %Av' |
 			awk '$1 == "flavor" {print $2}')
 		assert 0 $? "Unable to get flavor from package: ${file}"
 		assert "${flavor}" "${pkg_flavor}" "Package flavor should match for: ${file}"
@@ -1530,10 +1519,10 @@ SCRIPTNAME="${SCRIPTNAME##*/}"
 POUDRIERE="env VERBOSE=0 ${POUDRIEREPATH} -e ${POUDRIERE_ETC}"
 ARCH=$(uname -p)
 # Need to keep JAILNAME unique but not full of spam as it gets into every path
-# and makes debugging multiple worktrees difficult. Just hash the srcdir
+# and makes debugging multiple worktrees difficult. Just hash the build dir
 # into the name.
-JAILNAME="poudriere-test-${ARCH}-$(realpath "${am_abs_top_srcdir:?}" | sha256 | cut -c1-6)"
-JAIL_VERSION="13.5-RELEASE"
+JAILNAME="poudriere-test-${ARCH}-$(realpath "${am_abs_top_builddir:?}" | sha256 | cut -c1-6)"
+JAIL_VERSION="14.5-RELEASE"
 JAILMNT=$(${POUDRIERE} api "jget ${JAILNAME} mnt || echo" || echo)
 export UNAME_r=$(freebsd-version)
 export UNAME_v="FreeBSD ${UNAME_r}"
@@ -1593,7 +1582,6 @@ export SRCCONF=/dev/null
 export SRC_ENV_CONF=/dev/null
 export PACKAGE_BUILDING=yes
 MASTERNAME="${JAILNAME:?}-${PTNAME:?}-${SETNAME:?}"
-_mastermnt MASTERMNT
 
 set_blacklist() {
 	local blacklist

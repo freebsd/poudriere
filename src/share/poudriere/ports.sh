@@ -239,13 +239,11 @@ create)
 	: ${PTFS="${ZPOOL}${ZROOTFS}/ports/${PTNAME}"}
 
 	case "${PTNAME}" in
-	*:*)
+	*.*)
 		err 1 "The ports name cannot contain a period (.). See jail(8)"
 		;;
-	*-*)
-		err 1 "The ports name should not contain a dash (-). Poudriere will parse it as a SETNAME (-z)."
-		;;
 	esac
+	check_name_hyphen "ports tree" "${PTNAME}"
 
 	if [ "${METHOD}" = "null" ]; then
 		[ -z "${PTMNT}" ] && \
@@ -288,27 +286,41 @@ create)
 			    err 1 " fail"
 			;;
 		svn*)
+			# !! Any changes here should be considered for jail.sh too.
 			if [ ! -x "${SVN_CMD}" ]; then
 				err 1 "svn or svnlite not installed. Perhaps you need to 'pkg install subversion'"
 			fi
 
-			msg_n "Checking out the ports tree..."
+			if [ -n "${quiet}" ]; then
+				msg_n "Checking out the ports tree..."
+			else
+				msg "Checking out the ports tree..."
+			fi
+			[ "${BRANCH}" = "none" ] && BRANCH=""
 			${SVN_CMD} ${quiet} co \
 				${SVN_PRESERVE_TIMESTAMP} \
-				${SVN_FULLURL}/${BRANCH} \
+				${SVN_FULLURL}${BRANCH:+/${BRANCH}} \
 				${PTMNT} || err 1 " fail"
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			;;
 		git*)
 			# !! Any changes here should be considered for jail.sh too.
 			if [ ! -x "${GIT_CMD}" ]; then
 				err 1 "Git is not installed. Perhaps you need to 'pkg install git'"
 			fi
-			msg_n "Cloning the ports tree..."
+			if [ -n "${quiet}" ]; then
+				msg_n "Cloning the ports tree..."
+			else
+				msg "Cloning the ports tree..."
+			fi
 			${GIT_CMD} clone ${GIT_DEPTH} ${quiet} \
 			    ${BRANCH:+-b ${BRANCH}} ${GIT_FULLURL} ${PTMNT} || \
 			    err 1 " fail"
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			;;
 		esac
 		pset ${PTNAME} method ${METHOD}
@@ -384,20 +396,33 @@ update)
 		echo " done"
 		;;
 	svn*)
-		msg_n "Updating portstree \"${PTNAME}\" with ${METHOD}..."
+		# !! Any changes here should be considered for jail.sh too.
+		if [ -n "${quiet}" ]; then
+			msg_n "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		else
+			msg "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		fi
 		${SVN_CMD} upgrade ${PORTSMNT:-${PTMNT}} 2>/dev/null || :
 		${SVN_CMD} ${quiet} update \
 			${SVN_PRESERVE_TIMESTAMP} \
 			${PORTSMNT:-${PTMNT}} || \
 		    err 1 " fail"
-		echo " done"
+		if [ -n "${quiet}" ]; then
+			echo " done"
+		fi
 		;;
 	git*)
 		# !! Any changes here should be considered for jail.sh too.
-		msg_n "Updating portstree \"${PTNAME}\" with ${METHOD}..."
+		if [ -n "${quiet}" ]; then
+			msg_n "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		else
+			msg "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		fi
 		${GIT_CMD} -C ${PORTSMNT:-${PTMNT}} pull --rebase ${quiet} || \
 		    err 1 " fail"
-		echo " done"
+		if [ -n "${quiet}" ]; then
+			echo " done"
+		fi
 		;;
 	null|none) msg "Not updating portstree \"${PTNAME}\" with method ${METHOD}" ;;
 	*)

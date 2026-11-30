@@ -35,6 +35,12 @@ if ! type eargs 2>/dev/null >&2; then
 	}
 fi
 
+if ! type clock 2>/dev/null >&2; then
+clock() {
+	date +%s
+}
+fi
+
 case "$(type "have_builtin" 2>/dev/null)" in
 # The builtin version avoids searching PATH.
 *"is a shell builtin") ;;
@@ -435,7 +441,6 @@ in_reldir() {
 	local reldir_val nested_dir wanted_dir
 	# shellcheck disable=SC2034
 	local reldir_abs_val
-	local ir_ret ir_oldpwd
 
 	case "${reldir_var}" in
 	*/*)
@@ -444,6 +449,7 @@ in_reldir() {
 		;;
 	*)
 		nested_dir=
+		;;
 	esac
 
 	getvar "${reldir_var}" reldir_val ||
@@ -451,24 +457,33 @@ in_reldir() {
 	getvar "${reldir_var}_ABS" reldir_abs_val ||
 	    err "${EX_SOFTWARE}" "in_reldir: Failed to find value for '${reldir_var}_ABS'"
 	wanted_dir="${reldir_val:?}${nested_dir:+/${nested_dir}}"
+	in_dir "${wanted_dir:?}" "$@" || return
+}
+
+in_dir() {
+	[ "$#" -ge 2 ] || eargs in_dir dir cmd 'args...'
+	local wanted_dir="$1"
+	shift
+	local ID_OLDPWD id_ret OLDPWD
+
 	case "${PWD}" in
 	"${wanted_dir:?}")
-		ir_oldpwd=
+		ID_OLDPWD=
 		;;
 	*)
 		cd "${wanted_dir:?}" || return
-		ir_oldpwd="${OLDPWD}"
+		ID_OLDPWD="${OLDPWD}"
 		;;
 	esac
 
-	ir_ret=0
-	"$@" || ir_ret="$?"
+	id_ret=0
+	"$@" || id_ret="$?"
 
-	case "${ir_oldpwd:+set}" in
-	set) cd "${ir_oldpwd}" || return ;;
+	case "${ID_OLDPWD:+set}" in
+	set) cd "${ID_OLDPWD}" || return ;;
 	esac
 
-	return "${ir_ret}"
+	return "${id_ret}"
 }
 
 make_relative() {
@@ -480,7 +495,7 @@ make_relative() {
 	local mr_val mr_one mr_two
 
 	getvar "${mr_var:?}" mr_val || return 0
-	case "${mr_val:?}" in
+	case "${mr_val?}" in
 	"") return 0 ;;
 	esac
 	case "${mr_val:?}" in
@@ -504,7 +519,7 @@ _update_relpaths() {
 	local _ur_var _ur_ret
 
 	_ur_ret=0
-	for _ur_var in ${RELATIVE_PATH_VARS}; do
+	for _ur_var in ${RELATIVE_PATH_VARS-}; do
 		make_relative "${_ur_var:?}" "${_ur_oldroot:?}" \
 		    "${_ur_newroot:?}" || _ur_ret="$?"
 	done
@@ -518,7 +533,7 @@ add_relpath_var() {
 
 	getvar "${arv_var}" arv_val ||
 	    err "${EX_SOFTWARE}" "add_relpath_var: \$${arv_var} path must be set"
-	case " ${RELATIVE_PATH_VARS} " in
+	case " ${RELATIVE_PATH_VARS-} " in
 	*" ${arv_var} "*) ;;
 	*) RELATIVE_PATH_VARS="${RELATIVE_PATH_VARS:+${RELATIVE_PATH_VARS} }${arv_var}" ;;
 	esac
@@ -2625,6 +2640,7 @@ calculate_duration_times() {
 	setvar "${cd_outvar}" "${_duration}"
 }
 
+if ! type write_atomic >/dev/null 2>&1; then
 _write_atomic() {
 	local -; set +x
 	[ $# -eq 3 ] || [ $# -ge 4 ] ||
@@ -2692,7 +2708,7 @@ _write_atomic() {
 	ret=0
 	case "$-" in
 	*C*) # noclobber
-		# If comparing, we can only succeed if there is no file
+		# With noclobber we can only succeed if there is no file
 		# so no need to compare.
 		# allow vfork
 		{ ln "${tmpfile}" "${dest}"; } 2>/dev/null || ret="$?"
@@ -2770,6 +2786,25 @@ write_atomic() {
 
 	_write_atomic 0 "${Tflag}" "$@" || return
 }
+else
+write_atomic_cmp() {
+	write_atomic -C "$@"
+}
+
+write_atomic() {
+	local NOCLOBBER
+
+	# It is possible this function was called with "--" in it.
+	# Rather than trying to remove it to pass in -N for noclobber
+	# an env var is used.
+	case "$-" in
+	*C*)
+		export NOCLOBBER=1
+		;;
+	esac
+	command write_atomic "$@"
+}
+fi
 
 # Place environment requirements on entering a function
 # Using VALUE of re__null requires a variable is NOT SET
@@ -3246,8 +3281,10 @@ _lock_release() {
 			err 1 "Releasing lock pid ${lock_pid} owns ${lockname}"
 			;;
 		esac
-		critical_retry rmdir "${lockpath:?}" ||
+		if [ ! -d "${lockpath:?}" ]; then
 			err 1 "Held lock dir not found: ${lockpath}"
+		fi
+		critical_retry rmdir "${lockpath:?}" || :
 	fi
 
 	# Callers assume _lock_release cannot fail.

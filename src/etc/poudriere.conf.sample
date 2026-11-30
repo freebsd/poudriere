@@ -15,7 +15,7 @@
 # To not use ZFS, define NO_ZFS=yes
 #NO_ZFS=yes
 
-# root of the poudriere zfs filesystem, by default /poudriere
+# root of the poudriere ZFS filesystem, by default /poudriere
 # ZROOTFS=/poudriere
 
 # the host where to download sets for the jails setup
@@ -39,7 +39,7 @@ RESOLV_CONF=/etc/resolv.conf
 BASEFS=/usr/local/poudriere
 
 # The directory where the jail will store the packages and logs
-# by default a zfs filesystem will be created and set to
+# by default a ZFS filesystem will be created and set to
 # ${BASEFS}/data
 #
 #POUDRIERE_DATA=${BASEFS}/data
@@ -76,6 +76,8 @@ USE_TMPFS=yes
 # in GiB (default: none)
 # This can also be set per PKGBASE, such as MAX_MEMORY_rust=20.
 # Package names with hyphens (-) should be replaced with underscores (_).
+# MAX_MEMORY_BYTES can also be used in the same manner but only
+# 1 form should be used together.
 #MAX_MEMORY=8
 
 # How many file descriptors to limit each jail process to (default: 8192)
@@ -112,6 +114,7 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # the current options to be built. If they differ, the existing package
 # will be deleted and the port will be rebuilt.
 # Valid options: yes, no, verbose
+# Default: verbose
 # verbose will display the old and new options
 #CHECK_CHANGED_OPTIONS=verbose
 
