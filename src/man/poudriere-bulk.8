@@ -380,6 +380,31 @@ The following example starts a bulk build of two ports.
 .Bd -literal -offset 2n
 .Li # Ic poudriere bulk accessibility/sct www/firefox
 .Ed
+.It Sy Example 2\&: Build with an Overlay
+.Pp
+Say
+.Pa /path/to/overlay
+contains
+.Pa editors/my-private-editor/ .
+Register that directory as a
+.Xr poudriere-ports 8
+tree.
+.Bd -literal -offset 2n
+.Li # poudriere ports -p myoverlay -c -m null -M /path/to/overlay
+.Ed
+.Pp
+Pass
+.Fl O Cm overlayname
+to
+.Xr poudriere-bulk 8 ,
+.Xr poudriere-options 8 ,
+or
+.Xr poudriere-testport 8 .
+.Bd -literal -offset 2n
+.Li # poudriere bulk -O myoverlay editors/my-private-editor www/firefox
+.Ed
+.Pp
+Ports outside the overlay path (like www/firefox above) behave as usual.
 .El
 .Sh SEE ALSO
 .Xr poudriere 8 ,
