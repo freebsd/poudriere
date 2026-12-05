@@ -3923,6 +3923,7 @@ download_from_repo() {
 
 	Poudriere: {
 		url: ${packagesite},
+		rwhich_database: no,
 		mirror_type: $(if [ "${packagesite#pkg+}" = "${packagesite}" ]; then echo "none"; else echo "srv"; fi)
 	}
 	EOF
