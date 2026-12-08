@@ -8217,16 +8217,37 @@ prepare_ports() {
 	if was_a_bulk_run; then
 		if [ "${resuming_build}" -eq 0 ]; then
 			# Generate ports.queued list after the queue was
-			# trimmed.
-			local _originspec _pkgname _rdep _ignore
+			# trimmed.  It must contain the same set of
+			# packages that update_stats_queued() counts:
+			# what is still queued plus what was ignored,
+			# skipped or fetched.  Listed packages that were
+			# already up to date and unqueued are left out,
+			# otherwise the list does not match stats_queued
+			# (#1318).
+			local _originspec _pkgname _rdep _ignore _queued
+			local _file
 
-			while mapfile_read_loop "${MASTER_DATADIR}/all_pkgs" \
-			    _pkgname _originspec _rdep _ignore; do
-				if [ "${_rdep}" = "listed" ] || \
-				    pkgqueue_contains "${_pkgname}"; then
-					echo "${_originspec} ${_pkgname} ${_rdep}"
-				fi
-			done | sort | \
+			{
+				# T <pkgname>: ignored, skipped or fetched.
+				for _file in ignored skipped fetched; do
+					_file="${log}/.poudriere.ports.${_file}"
+					[ -f "${_file}" ] || continue
+					awk '{ print "T", $2 }' "${_file}"
+				done
+				# Q <originspec> <pkgname> <rdep> <queued>
+				while mapfile_read_loop \
+				    "${MASTER_DATADIR}/all_pkgs" \
+				    _pkgname _originspec _rdep _ignore; do
+					_queued=0
+					if pkgqueue_contains "${_pkgname}"; then
+						_queued=1
+					fi
+					echo "Q ${_originspec} ${_pkgname} ${_rdep} ${_queued}"
+				done
+			} | awk '
+			    $1 == "T" { tracked[$2] = 1; next }
+			    $5 == 1 || ($3 in tracked) { print $2, $3, $4 }
+			' | sort | \
 			    write_atomic "${log}/.poudriere.ports.queued"
 		fi
 
