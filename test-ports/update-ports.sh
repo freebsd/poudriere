@@ -45,10 +45,7 @@ update_dir() {
 	git rm -rf "${dir}" || :
 	rm -rf "${dir}"
 	svn export "${SVN_URL}/${dir}" "${dir}" || return $?
-	git add -f "${dir}"
-	if [ -d "${dir}" ]; then
-		find "${dir}" -name Makefile -exec git add -f {} +
-	fi
+	git add "${dir}"
 }
 
 get_deps() {
@@ -103,10 +100,10 @@ recurse_deps_all
 find -s . -type d -name '[a-z]*' -depth 1 | while read cat; do
 	find -s "${cat}" -type d -depth 1 | sed -e "s,^${cat}/,SUBDIR += ," > \
 		"${cat}/Makefile"
-	git add -f "${cat}/Makefile"
+	git add "${cat}/Makefile"
 	echo "SUBDIR += ${cat#*/}"
 done > Makefile
-git add -f Makefile
+git add Makefile
 
 echo "${SVN_REV}" > .svn_rev
 git add .svn_rev

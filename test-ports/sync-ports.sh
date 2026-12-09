@@ -7,7 +7,7 @@ topfiles="MOVED UIDs GIDs"
 
 for dir in ${syncdirs}; do
 	rsync -avH --del "${src}"/"${dir}"/ test-ports/default/"${dir}"/
-	git add -fA test-ports/default/"${dir}"
+	git add -A test-ports/default/"${dir}"
 done
 for file in ${topfiles}; do
 	cp -f "${src}"/"${file}" test-ports/default/
