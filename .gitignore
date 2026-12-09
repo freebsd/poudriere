@@ -34,6 +34,7 @@ libtool
 /timeout
 /timestamp
 Makefile
+!/test-ports/**/Makefile
 configure~
 build-aux/install-sh~
 build-aux/test-driver.orig
