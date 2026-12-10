@@ -1,0 +1,64 @@
+name: Poudriere CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    name: Build and test
+    env:
+      CCACHE_DIR: "/tmp/.ccache"
+      CCACHE_SIZE: "200M"
+      CCACHE_STATIC_PREFIX: "/usr/local"
+      CCACHE_TEMPDIR: "/tmp"
+      CCACHE_NOSTATS: 1
+    strategy:
+      fail-fast: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Build and test inside FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        id: vm
+        with:
+          release: "15.2"
+          envs: 'CCACHE_DIR CCACHE_SIZE CCACHE_STATIC_PREFIX CCACHE_NOSTATS CCACHE_TEMPDIR'
+
+          # Image is safe to cache after `prepare` as long as `run` ensures a clean
+          # test environment.
+          # See https://github.com/vmactions/freebsd-vm#10-cache-the-vm-image-after-prepare
+          cache-after-prepare: true
+
+          prepare: |
+            pkg bootstrap -fy
+            IGNORE_OSVERSION=yes pkg update -f
+            IGNORE_OSVERSION=yes pkg install -y hs-ShellCheck ccache4
+            ccache --max-size=200M
+          run: |
+            mount -t fdescfs fdescfs /dev/fd
+            ccache -Cz
+            ./configure --enable-debug=yes || { cat config.log; exit 1; }
+
+            # must be the last command to set pass/fail status for the step.
+            make -s -j4 check VERBOSE=1
+      - name: Archive test-suite logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-suite-logs
+          path: |
+            config.log
+            test/*.log
+      - name: Report test-suite log errors
+        if: ${{ always() }}
+        shell: freebsd {0} # run inside the VM
+        run: |
+          echo "================ test-suite.log ================"
+          cat test/test-suite.log
+          echo "================ FAILED TESTS ================"
+          grep -E '^(FAIL|ERROR):' test/test-suite.log || true
