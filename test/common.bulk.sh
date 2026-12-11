@@ -994,8 +994,10 @@ _setup_build() {
 	inhost fetch_global_port_vars || err 99 "Unable to fetch port vars"
 	assert_not "null" "${P_PORTS_FEATURES-null}" "fetch_global_port_vars should work"
 	echo "Building: $(echo ${LISTPORTS_EXPANDED})"
-	newbuild
 	rm -f "${__MAKE_CONF}"
+	# Setup a new build
+	BUILDNAME="$(date +%s)"
+	_log_path log
 }
 
 list_package_files() {
@@ -1495,11 +1497,6 @@ _assert_bulk_build_results() {
 	stack_lineinfo assert_failed "${EXPECTED_FAILED-}"
 }
 alias assert_bulk_build_results='stack_lineinfo _assert_bulk_build_results '
-
-newbuild() {
-	BUILDNAME="$(date +%s)"
-	_log_path log
-}
 
 SUDO=
 if [ $(id -u) -ne 0 ]; then
