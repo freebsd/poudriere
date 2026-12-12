@@ -87,6 +87,28 @@ _gsub() {
 }
 fi
 
+# Like _gsub, but looks again at the result until the pattern no longer
+# matches, so a run longer than the pattern is replaced whole.
+# Expects: a replacement that cannot recreate the pattern; "/" for "//" can't.
+_gsub_all() {
+	[ "$#" -eq 3 ] || [ "$#" -eq 4 ] ||
+	    eargs _gsub_all string pattern replacement '[var_return]'
+	local gsuba_str="${1?}"
+	local gsuba_pat="${2:?}"
+	local gsuba_repl="${3?}"
+	local gsuba_out_var="${4:-_gsub_all}"
+	local gsuba_new
+
+	while :; do
+		_gsub "${gsuba_str?}" "${gsuba_pat:?}" "${gsuba_repl?}" gsuba_new || return
+		case "${gsuba_new?}" in
+		"${gsuba_str?}") break ;;
+		esac
+		gsuba_str="${gsuba_new?}"
+	done
+	setvar "${gsuba_out_var:?}" "${gsuba_str?}"
+}
+
 if ! type _gsub_var_name 2>/dev/null >&2; then
 _gsub_var_name() {
 	[ $# -eq 2 ] || eargs _gsub_var_name string var_return

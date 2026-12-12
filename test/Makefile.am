@@ -58,6 +58,7 @@ TESTS=\
 	git_tree_dirty.sh \
 	globmatch.sh \
 	gsub.sh \
+	gsub_all.sh \
 	hash_basic.sh \
 	hash_stack.sh \
 	in_dir.sh \
