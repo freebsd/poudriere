@@ -496,8 +496,8 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	encode_args.sh err.sh err_catch.sh err_catch_framework.sh \
 	err_pipe_delayed.sh getpid.sh getvar.sh \
 	git_get_hash_and_dirty.sh git_tree_dirty.sh globmatch.sh \
-	gsub.sh hash_basic.sh hash_stack.sh in_dir.sh jobs.sh list.sh \
-	locked_mkdir.sh locked_mkdir_waiters.sh \
+	gsub.sh hash_basic.sh hash_stack.sh in_dir.sh jail_runs.sh \
+	jobs.sh list.sh locked_mkdir.sh locked_mkdir_waiters.sh \
 	locked_mkdir_waiters_all_lose.sh locked_mkdir_waiters_kill.sh \
 	locks.sh locks_critical_section.sh \
 	locks_critical_section_nested.sh logging.sh mapfile.sh \
@@ -559,6 +559,7 @@ JAIL_TESTS = \
 	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-quick-crashed-builder-sete.sh \
 	bulk-build-quick-crashed-builder-trap.sh \
+	bulk-build-quick-jail-runs.sh \
 	bulk-build-quick-pkg.sh \
 	bulk-build-self-immutable-base-no.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
@@ -1143,6 +1144,13 @@ hash_stack.sh.log: hash_stack.sh
 in_dir.sh.log: in_dir.sh
 	@p='in_dir.sh'; \
 	b='in_dir.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+jail_runs.sh.log: jail_runs.sh
+	@p='jail_runs.sh'; \
+	b='jail_runs.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
@@ -1899,6 +1907,13 @@ bulk-build-quick-crashed-builder-sete.sh.log: bulk-build-quick-crashed-builder-s
 bulk-build-quick-crashed-builder-trap.sh.log: bulk-build-quick-crashed-builder-trap.sh
 	@p='bulk-build-quick-crashed-builder-trap.sh'; \
 	b='bulk-build-quick-crashed-builder-trap.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+bulk-build-quick-jail-runs.sh.log: bulk-build-quick-jail-runs.sh
+	@p='bulk-build-quick-jail-runs.sh'; \
+	b='bulk-build-quick-jail-runs.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

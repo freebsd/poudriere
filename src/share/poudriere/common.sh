@@ -736,7 +736,7 @@ for_each_build() {
 		"latest-per-pkg") continue ;;
 		esac
 		if [ ${SHOW_FINISHED} -eq 0 ] && \
-		    ! jail_runs "${MASTERNAME}"; then
+		    ! mastername_runs "${MASTERNAME}"; then
 			continue
 		fi
 
@@ -2384,11 +2384,32 @@ jail_exists() {
 	[ -d "${POUDRIERED}/jails/${jname}" ]
 }
 
+# Is any build of the jail JAILNAME running, of any ports tree or set?
+# Takes a jail name, as in 'poudriere jail -j', not a MASTERNAME.
+# Returns: 1 when none is running, and when jls fails (errs on "not running").
 jail_runs() {
 	[ $# -eq 1 ] || eargs jail_runs jname
 	local jname="$1"
 
-	jls -d name 2>&1 | grep -q "^${jname}-\$" 2>&1
+	jls -d name | awk -v prefix="${jname}-" \
+	    'index($0, prefix) == 1 { found = 1 } END { exit !found }'
+}
+
+# Is MASTERNAME (jail-ports[-set]) running? Any of its jails count: the master,
+# its -n twin and the builders' -job-<id>[-n] jails.
+# Returns: 1 when it is not running, and when jls fails (errs on "not running").
+mastername_runs() {
+	[ $# -eq 1 ] || eargs mastername_runs mastername
+	local mastername="$1"
+
+	jls -d name | awk -v name="${mastername}" '
+	    $0 == name { found = 1 }
+	    index($0, name "-") == 1 {
+		rest = substr($0, length(name) + 2)
+		if (rest == "n" || rest ~ /^job-[0-9]+(-n)?$/)
+			found = 1
+	    }
+	    END { exit !found }'
 }
 
 porttree_list() {
@@ -3842,7 +3863,7 @@ jail_start() {
 	local portbuild_uid portbuild_gid aarchld
 	local portbuild_gids portbuild_add_group _gid
 
-	# Lock the startup. From there jail_runs() works fine.
+	# Lock the startup. From there mastername_runs() and jail_runs() work fine.
 	if ! slock_acquire "jail_start_${MASTERNAME}" 1; then
 		err 1 "jail currently starting: ${MASTERNAME}"
 	fi
@@ -3994,7 +4015,7 @@ jail_start() {
 		fi
 	done
 	jail_exists ${name} || err 1 "No such jail: ${name}"
-	if jail_runs ${MASTERNAME}; then
+	if mastername_runs "${MASTERNAME}"; then
 		err 1 "jail already running: ${MASTERNAME}"
 	fi
 	check_emulation "${host_arch}" "${arch}"
@@ -4136,7 +4157,8 @@ jail_start() {
 	esac
 	msg "Starting jail ${MASTERNAME}"
 	jstart
-	# Safe to release the lock now as jail_runs() will block further bulks.
+	# Safe to release the lock now as mastername_runs() will block further
+	# bulks and jail_runs() will block 'jail -u' and '-d'.
 	slock_release "jail_start_${MASTERNAME}"
 	injail service ldconfig start >/dev/null || \
 	    err $? "Unable to regenerate runtime linker cache in jail. Emulation or ABI wrong."

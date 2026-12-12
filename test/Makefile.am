@@ -61,6 +61,7 @@ TESTS=\
 	hash_basic.sh \
 	hash_stack.sh \
 	in_dir.sh \
+	jail_runs.sh \
 	jobs.sh \
 	list.sh \
 	locked_mkdir.sh \
@@ -172,6 +173,7 @@ JAIL_TESTS= \
 	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-quick-crashed-builder-sete.sh \
 	bulk-build-quick-crashed-builder-trap.sh \
+	bulk-build-quick-jail-runs.sh \
 	bulk-build-quick-pkg.sh \
 	bulk-build-self-immutable-base-no.sh \
 	bulk-build-self-immutable-base-nullfs.sh \

@@ -1010,6 +1010,15 @@ list_package_files() {
 	)
 }
 
+do_status() {
+	do_poudriere status "$@"
+}
+
+# poudriere api, without sudo
+do_api() {
+	${POUDRIERE} api "$@"
+}
+
 do_bulk() {
 	_setup_build
 	case "$@" in
@@ -1520,12 +1529,12 @@ ARCH=$(uname -p)
 # into the name.
 JAILNAME="poudriere-test-${ARCH}-$(realpath "${am_abs_top_builddir:?}" | sha256 | cut -c1-6)"
 JAIL_VERSION="14.5-RELEASE"
-JAILMNT=$(${POUDRIERE} api "jget ${JAILNAME} mnt || echo" || echo)
+JAILMNT=$(do_api "jget ${JAILNAME} mnt || echo" || echo)
 export UNAME_r=$(freebsd-version)
 export UNAME_v="FreeBSD ${UNAME_r}"
 if [ -n "${JAILMNT}" ] && [ -z "${TEST_CONTEXTS_NUM_CHECK-}" ]; then
 	# Ensure it is up-to-date otherwise delete it so it can be updated.
-	JAIL_VERSION_CUR=$(${POUDRIERE} api "jget ${JAILNAME} version || echo" || echo)
+	JAIL_VERSION_CUR=$(do_api "jget ${JAILNAME} version || echo" || echo)
 	case "${JAIL_VERSION_CUR}" in
 	"${JAIL_VERSION}") ;;
 	*)
@@ -1554,7 +1563,7 @@ if [ -z "${JAILMNT}" ] && [ -z "${TEST_CONTEXTS_NUM_CHECK-}" ]; then
 		echo "SKIP: Cannot setup jail with Poudriere" >&2
 		exit 77
 	fi
-	JAILMNT=$(${POUDRIERE} api "jget ${JAILNAME} mnt || echo" || echo)
+	JAILMNT=$(do_api "jget ${JAILNAME} mnt || echo" || echo)
 	if [ -z "${JAILMNT}" ]; then
 		echo "SKIP: Failed fetching mnt for new jail in Poudriere" >&2
 		exit 77
