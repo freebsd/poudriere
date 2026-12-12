@@ -1,0 +1,33 @@
+name: Poudriere CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    name: Build and test
+    strategy:
+      fail-fast: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Build and test inside FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          prepare: |
+            mount -t fdescfs fdescfs /dev/fd
+          run: |
+            ./configure --enable-debug=yes
+            make -j4 check
+      - name: Archive test-suite logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-suite-logs
+          path: test/*.log
