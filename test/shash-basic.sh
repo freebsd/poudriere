@@ -366,5 +366,32 @@ assert_ret_not 0 shash_get pkgname-origin "pkg 1.7" value
 	assert_ret 0 shash_unset description "pkg foo"
 }
 
+# With SHASH_VAR_PATH empty or unset the file is a name in the current
+# directory, never one in /.
+_shash_nopath() (
+	value=
+	cd "${1:?}" || exit 1
+	case "${2:?}" in
+	empty) SHASH_VAR_PATH= ;;
+	unset) unset SHASH_VAR_PATH ;;
+	esac
+	shash_set pkgname-origin "pkg 1.7" "ports-mgmt/pkg" || exit 2
+	shash_get pkgname-origin "pkg 1.7" value || exit 3
+	case "${value}" in
+	"ports-mgmt/pkg") ;;
+	*) exit 4 ;;
+	esac
+)
+for mode in empty unset; do
+	nopath_dir="$(mktemp -d)" || exit 1
+	root_before="$(ls -A /)"
+	assert_ret 0 _shash_nopath "${nopath_dir:?}" "${mode}"
+	assert_case "*pkgname-origin*" "$(ls -A "${nopath_dir:?}")" \
+	    "SHASH_VAR_PATH ${mode}: file in the current directory"
+	assert "${root_before}" "$(ls -A /)" \
+	    "SHASH_VAR_PATH ${mode}: / modified"
+	rm -rf "${nopath_dir:?}"
+done
+
 rm -rf "${MASTERMNT:?}"
 exit 0
