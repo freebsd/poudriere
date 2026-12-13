@@ -1276,6 +1276,17 @@ sig_handler() {
 	err 1 "Signal ${SIGNAL} caught, cleaning up and exiting"
 }
 
+# Tell build_queue that this builder exited, normally or by an err, so an
+# err in it does not leave build_queue waiting. A builder killed by a
+# signal sends none. The notice carries the builder's
+# pid so job_done can ignore one for a builder it has already handled.
+# Runs in: builder, as its EXIT trap (set in maybe_start_builder, because a
+#   background job does not inherit exit_handler).
+# Expects: fd 6 is build_queue's pipe.
+builder_exit_notice() {
+	{ echo "${MY_JOBID} ${BUILDER_PID}" >&6; } 2>/dev/null || :
+}
+
 exit_handler() {
 	exit_status="$?"
 	set +u
@@ -4924,6 +4935,8 @@ maybe_start_builder() {
 	local setname="$4"
 	shift 4
 
+	BUILDER_PID="$(getpid)"
+	trap builder_exit_notice EXIT
 	if ! shash_exists builder_active "${jobid}"; then
 		start_builder "${jobid}" "${jname}" "${ptname}" \
 		    "${setname}" || return "$?"
@@ -5006,11 +5019,25 @@ stop_builders() {
 	JOBS=""
 }
 
+# Handle a finished builder job: mark its builder idle, or clean up its
+# crashed build.
+# Returns: 1 if the job is already done, or if given a pid that is not the
+#   builder's current one.
+# Runs in: main bulk process.
 job_done() {
-	[ $# -eq 1 ] || eargs job_done j
+	[ $# -ge 1 ] && [ $# -le 2 ] || eargs job_done j [pid]
 	local j="$1"
-	local pkgname status
+	local pid="${2-}"
+	local pkgname status cur_pid
 
+	# An exit notice for a builder that was already handled, such as by
+	# a scan, must not finish the job's next builder.
+	case "${pid:+set}" in
+	set)
+		hash_get builder_pids "${j}" cur_pid || return 1
+		[ "${cur_pid}" = "${pid}" ] || return 1
+		;;
+	esac
 	# Failure to find this indicates the job is already done.
 	hash_remove builder_pkgnames "${j}" pkgname || return 1
 	hash_unset builder_pids "${j}"
@@ -5033,7 +5060,7 @@ build_queue() {
 	local jname="$1"
 	local ptname="$2"
 	local setname="$3"
-	local j jobid pid pkgname builders_active queue_empty
+	local j jobid jobpid pid pkgname builders_active queue_empty
 	local builders_idle idle_only timeout log porttesting
 
 	_log_path log
@@ -5116,10 +5143,11 @@ build_queue() {
 
 		# Wait for an event from a child. All builders are busy.
 		jobid=
-		read_blocking -t "${timeout}" jobid <&6 || :
+		jobpid=
+		read_blocking -t "${timeout}" jobid jobpid <&6 || :
 		if [ -n "${jobid}" ]; then
 			# A job just finished.
-			if job_done "${jobid}"; then
+			if job_done "${jobid}" "${jobpid}"; then
 				# Do a quick scan to try dispatching
 				# ready-to-build to idle builders.
 				idle_only=1
@@ -5598,8 +5626,6 @@ build_pkg() {
 	log_stop
 
 	bset ${MY_JOBID} status "done:"
-
-	echo ${MY_JOBID} >&6
 }
 
 stop_build() {
