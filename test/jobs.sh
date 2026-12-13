@@ -1,7 +1,7 @@
 # This test is testing very specific formats because get_job_id() depends on it.
-set +e
-. ./common.sh
 set -e
+. ./common.sh
+set +e
 set -m
 
 TMP="$(mktemp -ut jobs)"

@@ -1,6 +1,6 @@
-set +e
-. ./common.sh
 set -e
+. ./common.sh
+set +e
 
 set_test_contexts - '' '' <<-EOF
 PARALLEL_JOBS 1 2 4 8 21
@@ -14,7 +14,7 @@ retval() {
 while get_test_context; do
 	capture_output_simple '' stderr
 
-	TDIR="$(mktemp -d -t parallel_run)"
+	TDIR="$(mktemp -d -t parallel_run)" || exit 99
 	{
 		n=0
 		max=20

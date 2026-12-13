@@ -1,6 +1,6 @@
-set +e
-. ./common.sh
 set -e
+. ./common.sh
+set +e
 
 # jls(8) listing FAKE_JLS_NAMES.
 jls() {
