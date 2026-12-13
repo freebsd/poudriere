@@ -5378,6 +5378,33 @@ pkgname_is_valid() {
 	return 0
 }
 
+fp_pkgname() {
+	[ $# -eq 2 ] || eargs fp_pkgname fp_var pkgname
+	local fp_fp_var="$1"
+	local fp_pkgname="$2"
+	local fp_value fp_pkg_glob fp_pkgbase
+	local -
+
+	if ! getvar "${fp_fp_var}" fp_value; then
+		return 1
+	fi
+	fp_pkgbase="${fp_pkgname%-*}"
+	set -o noglob
+	for fp_pkg_glob in ${fp_value}; do
+		# shellcheck disable=SC2254
+		case "${fp_pkgbase}" in
+		${fp_pkg_glob})
+			msg_error "${fp_fp_var:?} failpoint match" \
+			    "pkgbase='${fp_pkgbase}'" \
+			    "fp_pkg_glob='${fp_pkg_glob}'"
+			return 0
+			;;
+		esac
+	done
+	set +o noglob
+	return 1
+}
+
 build_pkg() {
 	[ $# -ne 2 ] && eargs build_pkg pkgname PORTTESTING
 	local pkgname="$1"
@@ -5414,6 +5441,9 @@ build_pkg() {
 	originspec_decode "${originspec}" port FLAVOR subpkg
 	bset_job_status "starting" "${originspec}" "${pkgname}"
 	job_msg "Building ${COLOR_PORT}${port}${FLAVOR:+@${FLAVOR}}${subpkg:+~${subpkg}} | ${pkgname}${COLOR_RESET}"
+	if fp_pkgname FP_BUILD_PKG_ERR_PKGNAMES "${pkgname:?}"; then
+		err 1 "build_pkg: FP_BUILD_PKG_ERR_PKGNAME match on ${pkgname:?}"
+	fi
 
 	MAKE_ARGS="${FLAVOR:+ FLAVOR=${FLAVOR}}"
 	_lookup_portdir portdir "${port}"
