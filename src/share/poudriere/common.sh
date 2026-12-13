@@ -4575,7 +4575,7 @@ build_port() {
 		if [ "${phase}" = "package" ]; then
 			echo "PACKAGES=/.npkg" >> ${mnt}/etc/make.conf
 			# Create sandboxed staging dir for new package for this build
-			rm -rf "${PACKAGES}/.npkg/${pkgname}"
+			rm -rf "${PACKAGES:?}/.npkg/${pkgname:?}"
 			mkdir -p "${PACKAGES}/.npkg/${pkgname}"
 			${NULLMOUNT} \
 				"${PACKAGES}/.npkg/${pkgname}" \
@@ -5469,7 +5469,7 @@ build_pkg() {
 	done
 	set +o noglob
 
-	rm -rfx ${mnt}/wrkdirs/* || :
+	rm -rfx "${mnt:?}/wrkdirs/"* || :
 
 	log_start "${pkgname}" 0
 	msg "Building ${port}"
@@ -5546,7 +5546,7 @@ build_pkg() {
 	msg "Cleaning up wrkdir"
 	injail /usr/bin/make -C "${portdir}" -k \
 	    -DNOCLEANDEPENDS clean ${MAKE_ARGS} || :
-	rm -rfx ${mnt}/wrkdirs/* || :
+	rm -rfx "${mnt:?}/wrkdirs/"* || :
 
 	if [ -n "${tmpfs_blacklist_dir}" ]; then
 		umount -n "${mnt:?}/wrkdirs" ||
@@ -5581,7 +5581,7 @@ stop_build() {
 			    umount -f "${mnt}/.npkg"
 			unlink "${mnt}/.npkg_mounted"
 		fi
-		rm -rf "${PACKAGES}/.npkg/${pkgname}"
+		rm -rf "${PACKAGES:?}/.npkg/${pkgname:?}"
 
 		if [ "${PORTTESTING}" -eq 1 ]; then
 			if jail_has_processes; then

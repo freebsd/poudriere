@@ -386,10 +386,10 @@ destroyfs() {
 			cache_invalidate _zfs_getfs "${mnt}"
 		else
 			[ -d ${mnt} ] || return 0
-			rm -rfx ${mnt} 2>/dev/null || :
+			rm -rfx "${mnt:?}" 2>/dev/null || :
 			if [ -d "${mnt}" ]; then
 				chflags -R 0 ${mnt}
-				rm -rfx ${mnt}
+				rm -rfx "${mnt:?}"
 			fi
 		fi
 	fi
