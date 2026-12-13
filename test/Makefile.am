@@ -43,6 +43,7 @@ TESTS=\
 	stripansi.sh \
 	timespec.sh \
 	timestamp.sh \
+	tmpdir_unusable.sh \
 	trap_save.sh \
 	$(JAIL_TESTS)
 
