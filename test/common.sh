@@ -31,7 +31,7 @@ POUDRIERE_ETC="${BASEFS}/etc"
 : ${DISTFILES_CACHE:=$(mktemp -dt distfiles)}
 
 mkdir -p ${POUDRIERE_ETC}/poudriere.d ${POUDRIERE_ETC}/run
-rm -f "${POUDRIERE_ETC}/poudriere.conf"
+rm -f "${POUDRIERE_ETC:?}/poudriere.conf"
 write_atomic_cmp "${POUDRIERE_ETC}/poudriere.d/poudriere.conf" << EOF
 NO_ZFS=yes
 BASEFS=${BASEFS}

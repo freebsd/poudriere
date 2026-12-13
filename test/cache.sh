@@ -302,5 +302,5 @@ SHASH_VAR_PATH="${MASTERMNT}"
 }
 
 
-rm -rf "${MASTERMNT}"
+rm -rf "${MASTERMNT:?}"
 exit 0

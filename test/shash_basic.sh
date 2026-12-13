@@ -122,5 +122,5 @@ assert_ret 1 shash_get pkgname-origin "pkg-1.7" value
 
 }
 
-rm -rf "${MASTERMNT}"
+rm -rf "${MASTERMNT:?}"
 exit 0

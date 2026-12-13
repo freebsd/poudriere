@@ -236,6 +236,6 @@ trap '' EXIT
 trap '' INT
 trap '' TERM
 
-rm -rf "${ORIGINAL}" "${CRITICAL}" \
-    "${EXPECTED_0}" "${EXPECTED_1}" "${EXPECTED_2}" "${EXPECTED_3}" \
-    "${EXPECTED_4}"
+rm -rf "${ORIGINAL:?}" "${CRITICAL:?}" \
+    "${EXPECTED_0:?}" "${EXPECTED_1:?}" "${EXPECTED_2:?}" "${EXPECTED_3:?}" \
+    "${EXPECTED_4:?}"
