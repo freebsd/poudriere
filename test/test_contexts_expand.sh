@@ -353,4 +353,16 @@ test_expand_everything_named() {
 	EOF
 }
 
+# The function form is for "$@" contexts, where the alias does not expand.
+add_test_function test_assert_file_unordered_function_form
+test_assert_file_unordered_function_form() {
+	local have expected
+
+	have="$(mktemp -ut assert_file_unordered.have)"
+	expected="$(mktemp -ut assert_file_unordered.expected)"
+	printf '%s\n' b a > "${have}"
+	printf '%s\n' a b > "${expected}"
+	assert_ret 0 assert_file_unordered "${expected}" "${have}"
+}
+
 run_test_functions
