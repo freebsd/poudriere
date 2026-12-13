@@ -4625,6 +4625,7 @@ download_from_repo_check_pkg() {
 			}' "${remote_all_cats}"; then
 			if [ "${remote_osversion:-0}" -ne "${JAIL_OSVERSION}" ]; then
 				msg_verbose "Package fetch: Skipping ${COLOR_PORT}${pkgname}${COLOR_RESET}: remote has kld and mismatched osversion: ${remote_osversion} (want ==${JAIL_OSVERSION})"
+				return
 			fi
 		fi
 		;;
