@@ -565,7 +565,7 @@ if [ -n "${PACKAGELIST}" ]; then
 			    xargs pkg -r "${WRKDIR}/world/" install
 		)
 	fi
-	rm -rf ${WRKDIR}/world/var/cache/pkg
+	rm -rf ${WRKDIR:?}/world/var/cache/pkg
 	umount ${WRKDIR}/world/tmp/packages
 	rmdir ${WRKDIR}/world/tmp/packages
 	rm ${WRKDIR}/world/var/db/pkg/repo-* 2>/dev/null || :
