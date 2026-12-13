@@ -41,7 +41,7 @@ _shash_varkey_file() {
 	local _shash_var_name
 
 	_shash_var_name "${varkey}"
-	_shash_varkey_file="${SHASH_VAR_PATH}/${SHASH_VAR_PREFIX}${_shash_var_name}"
+	_shash_varkey_file="${SHASH_VAR_PATH:?}/${SHASH_VAR_PREFIX?}${_shash_var_name:?}"
 }
 
 shash_get() {

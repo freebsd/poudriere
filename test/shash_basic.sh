@@ -122,5 +122,29 @@ assert_ret 1 shash_get pkgname-origin "pkg-1.7" value
 
 }
 
+# An empty or unset SHASH_VAR_PATH must be an expansion error naming it, not a
+# file at the root.
+_varkey_empty() {
+	(
+		SHASH_VAR_PATH=
+		_shash_varkey_file pkgname-origin "pkg-1.7"
+	)
+}
+_varkey_unset() {
+	(
+		unset SHASH_VAR_PATH
+		_shash_varkey_file pkgname-origin "pkg-1.7"
+	)
+}
+for _varkey_case in _varkey_empty _varkey_unset; do
+	_varkey_err="$(${_varkey_case} 2>&1)"
+	assert 2 "$?" "${_varkey_case} exit status"
+	case "${_varkey_err}" in
+	*SHASH_VAR_PATH*) _varkey_err="names SHASH_VAR_PATH" ;;
+	esac
+	assert "names SHASH_VAR_PATH" "${_varkey_err}" \
+	    "${_varkey_case} stderr"
+done
+
 rm -rf "${MASTERMNT:?}"
 exit 0
