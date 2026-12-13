@@ -125,6 +125,7 @@ TESTS=\
 	timeout.sh \
 	timespec.sh \
 	timestamp.sh \
+	tmpdir_unusable.sh \
 	trap_ignore_block.sh \
 	trap_save.sh \
 	trap_save_block.sh \
