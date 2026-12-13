@@ -91,7 +91,8 @@ JAIL_TESTS= \
 	bulk-no-overlay-specific.sh \
 	bulk-overlay-all.sh \
 	bulk-overlay-specific.sh \
-	bulk-skipped-and-needed-dep.sh
+	bulk-skipped-and-needed-dep.sh \
+	bulk-subpackage-dependency-queue.sh
 
 # Depend bulk tests on jail setup
 TESTS+=	prep.sh
