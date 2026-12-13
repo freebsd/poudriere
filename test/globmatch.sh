@@ -2,7 +2,7 @@ set -e
 . ./common.sh
 set +e
 
-tdir=$(mktemp -d)
+tdir=$(mktemp -d) || exit 1
 
 assert_ret 1 globmatch "${tdir}/*"
 assert_ret 0 dirempty "${tdir}"

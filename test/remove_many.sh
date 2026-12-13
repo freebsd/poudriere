@@ -3,8 +3,8 @@
 add_test_function test_remove_many_rmdir
 test_remove_many_rmdir()
 {
-	TMPD=$(mktemp -dt remove_many)
-	TMPD2=$(mktemp -dt remove_many)
+	TMPD=$(mktemp -dt remove_many) || exit 1
+	TMPD2=$(mktemp -dt remove_many) || exit 1
 
 	assert_true rmdir_many "${TMPD} ${TMPD2}"
 	assert_false [ -d "${TMPD}" ]
@@ -25,8 +25,8 @@ test_remove_many_unlink()
 add_test_function test_remove_many_rmrf
 test_remove_many_rmrf()
 {
-	TMPD=$(mktemp -dt remove_many)
-	TMPD2=$(mktemp -dt remove_many)
+	TMPD=$(mktemp -dt remove_many) || exit 1
+	TMPD2=$(mktemp -dt remove_many) || exit 1
 
 	:> "${TMPD}/1"
 	:> "${TMPD}/2"
@@ -41,8 +41,8 @@ test_remove_many_rmrf()
 add_test_function test_remove_many
 test_remove_many()
 {
-	TMPD=$(mktemp -dt remove_many)
-	TMPD2=$(mktemp -dt remove_many)
+	TMPD=$(mktemp -dt remove_many) || exit 1
+	TMPD2=$(mktemp -dt remove_many) || exit 1
 
 	:> "${TMPD}/1"
 	:> "${TMPD}/2"

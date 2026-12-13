@@ -35,7 +35,7 @@ test_in_subdir() {
 	local TMP TMPD expected original
 
 	TMP="$(mktemp -ut in_dir)"
-	TMPD="$(mktemp -dt in_dir)"
+	TMPD="$(mktemp -dt in_dir)" || exit 1
 	original="${PWD}"
 	expected="${TMPD}"
 	assert_true in_dir "${TMPD}" pwd > "${TMP}"
@@ -59,7 +59,7 @@ test_nested_cd() {
 	local TMP TMPD expected original
 
 	TMP="$(mktemp -ut in_dir)"
-	TMPD="$(mktemp -dt in_dir)"
+	TMPD="$(mktemp -dt in_dir)" || exit 1
 	original="${PWD}"
 	expected="/tmp"
 	assert_true in_dir "${TMPD}" nested_cd "${expected}" pwd > "${TMP}"
@@ -76,7 +76,7 @@ test_nested_cd_2() {
 	local TMP TMPD expected original
 
 	TMP="$(mktemp -ut in_dir)"
-	TMPD="$(mktemp -dt in_dir)"
+	TMPD="$(mktemp -dt in_dir)" || exit 1
 	original="${PWD}"
 	expected="${TMPD}"
 	assert_true nested_cd /tmp in_dir "${expected}" pwd > "${TMP}"

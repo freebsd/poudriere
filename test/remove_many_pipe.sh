@@ -6,8 +6,8 @@ set_pipefail
 add_test_function test_remove_many_pipe_rmdir
 test_remove_many_pipe_rmdir()
 {
-	TMPD=$(mktemp -dt remove_many_pipe)
-	TMPD2=$(mktemp -dt remove_many_pipe)
+	TMPD=$(mktemp -dt remove_many_pipe) || exit 1
+	TMPD2=$(mktemp -dt remove_many_pipe) || exit 1
 
 	{
 		echo "${TMPD}"
@@ -36,8 +36,8 @@ test_remove_many_pipe_unlink()
 add_test_function test_remove_many_pipe_rmrf
 test_remove_many_pipe_rmrf()
 {
-	TMPD=$(mktemp -dt remove_many_pipe)
-	TMPD2=$(mktemp -dt remove_many_pipe)
+	TMPD=$(mktemp -dt remove_many_pipe) || exit 1
+	TMPD2=$(mktemp -dt remove_many_pipe) || exit 1
 
 	:> "${TMPD}/1"
 	:> "${TMPD}/2"
@@ -56,8 +56,8 @@ test_remove_many_pipe_rmrf()
 add_test_function test_remove_many_pipe
 test_remove_many_pipe()
 {
-	TMPD=$(mktemp -dt remove_many_pipe)
-	TMPD2=$(mktemp -dt remove_many_pipe)
+	TMPD=$(mktemp -dt remove_many_pipe) || exit 1
+	TMPD2=$(mktemp -dt remove_many_pipe) || exit 1
 
 	:> "${TMPD}/1"
 	:> "${TMPD}/2"

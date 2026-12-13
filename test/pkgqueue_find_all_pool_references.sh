@@ -4,7 +4,7 @@
 
 set_pipefail
 
-MASTER_DATADIR=$(mktemp -dt datadir)
+MASTER_DATADIR=$(mktemp -dt datadir) || exit 1
 assert_true cd "${MASTER_DATADIR}"
 assert_true add_relpath_var MASTER_DATADIR
 

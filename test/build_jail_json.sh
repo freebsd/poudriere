@@ -56,7 +56,7 @@ add_test_function test_build_jail_json_latest_running
 test_build_jail_json_latest_running() {
 	local log_path_jail
 
-	log_path_jail="$(mktemp -dt build_jail_json)"
+	log_path_jail="$(mktemp -dt build_jail_json)" || exit 1
 	make_builds "${log_path_jail:?}"
 	assert_true ln -s 20261119_839b87a8368c "${log_path_jail:?}/latest"
 	assert_true _build_jail_json "${log_path_jail:?}"
@@ -72,7 +72,7 @@ add_test_function test_build_jail_json_latest_missing
 test_build_jail_json_latest_missing() {
 	local log_path_jail
 
-	log_path_jail="$(mktemp -dt build_jail_json)"
+	log_path_jail="$(mktemp -dt build_jail_json)" || exit 1
 	make_builds "${log_path_jail:?}"
 	assert_true _build_jail_json "${log_path_jail:?}"
 	jail_json_lines "${log_path_jail:?}" > "${log_path_jail:?}/have"
@@ -86,7 +86,7 @@ add_test_function test_build_jail_json_latest_dangling
 test_build_jail_json_latest_dangling() {
 	local log_path_jail
 
-	log_path_jail="$(mktemp -dt build_jail_json)"
+	log_path_jail="$(mktemp -dt build_jail_json)" || exit 1
 	make_builds "${log_path_jail:?}"
 	assert_true ln -s 20261120_000000000000 "${log_path_jail:?}/latest"
 	assert_true _build_jail_json "${log_path_jail:?}"
@@ -102,7 +102,7 @@ add_test_function test_build_jail_json_latest_starting
 test_build_jail_json_latest_starting() {
 	local log_path_jail
 
-	log_path_jail="$(mktemp -dt build_jail_json)"
+	log_path_jail="$(mktemp -dt build_jail_json)" || exit 1
 	make_builds "${log_path_jail:?}"
 	assert_true mkdir -p "${log_path_jail:?}/20261120_000000000000"
 	assert_true touch "${log_path_jail:?}/20261120_000000000000/.data.mini.json"

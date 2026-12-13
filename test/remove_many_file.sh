@@ -12,7 +12,7 @@ test_remove_many_file_default_empty_file()
 add_test_function test_remove_many_rmdir
 test_remove_many_rmdir()
 {
-	TMPD=$(mktemp -d)
+	TMPD=$(mktemp -d) || exit 1
 	TMP=$(mktemp -ut filelist)
 
 	echo "${TMPD}" > "${TMP}"
@@ -26,7 +26,7 @@ test_remove_many_default_files()
 {
 	local n max
 
-	TMPD=$(mktemp -d)
+	TMPD=$(mktemp -d) || exit 1
 	TMP=$(mktemp -ut filelist)
 
 	n=0
@@ -47,7 +47,7 @@ test_remove_many_default_files_rmrf()
 {
 	local n max
 
-	TMPD=$(mktemp -d)
+	TMPD=$(mktemp -d) || exit 1
 	TMP=$(mktemp -ut filelist)
 
 	n=0
@@ -68,7 +68,7 @@ test_remove_many_default_nested()
 {
 	local n max
 
-	TMPD=$(mktemp -d)
+	TMPD=$(mktemp -d) || exit 1
 	TMP=$(mktemp -ut filelist)
 
 	n=0
@@ -89,7 +89,7 @@ test_remove_many_default_not_recursive()
 {
 	local n max
 
-	TMPD=$(mktemp -d)
+	TMPD=$(mktemp -d) || exit 1
 	TMP=$(mktemp -ut filelist)
 
 	n=0

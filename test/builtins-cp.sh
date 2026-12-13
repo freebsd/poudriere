@@ -37,7 +37,7 @@ add_test_function test_cp_dir
 test_cp_dir() {
 	local TMP
 
-	TMP="$(mktemp -dt cp)"
+	TMP="$(mktemp -dt cp)" || exit 1
 	assert_true mkdir -p "${TMP}/a"
 	assert_true mkdir -p "${TMP}/a/b"
 	assert_true mkdir -p "${TMP}/c"

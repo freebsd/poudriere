@@ -4,14 +4,14 @@ set +e
 
 add_test_function test_dirwatch_basic_empty
 test_dirwatch_basic_empty() {
-	TMP=$(mktemp -dt dirwatch)
+	TMP=$(mktemp -dt dirwatch) || exit 1
 	assert_ret 124 timeout 2 dirwatch "${TMP}"
 	rm -rf "${TMP:?}"
 }
 
 add_test_function test_dirwatch_basic_nonempty_timeout
 test_dirwatch_basic_nonempty_timeout() {
-	TMP=$(mktemp -dt dirwatch)
+	TMP=$(mktemp -dt dirwatch) || exit 1
 	:> "${TMP}/a"
 	assert_ret 124 timeout 2 dirwatch "${TMP}"
 	rm -rf "${TMP:?}"
@@ -19,7 +19,7 @@ test_dirwatch_basic_nonempty_timeout() {
 
 add_test_function test_dirwatch_basic_nonempty_nflag_timeout
 test_dirwatch_basic_nonempty_nflag_timeout() {
-	TMP=$(mktemp -dt dirwatch)
+	TMP=$(mktemp -dt dirwatch) || exit 1
 	:> "${TMP}/a"
 	assert_ret 0 timeout 2 dirwatch -n "${TMP}"
 	rm -rf "${TMP:?}"
@@ -27,7 +27,7 @@ test_dirwatch_basic_nonempty_nflag_timeout() {
 
 add_test_function test_dirwatch_basic_file_added
 test_dirwatch_basic_file_added() {
-	TMP=$(mktemp -dt dirwatch)
+	TMP=$(mktemp -dt dirwatch) || exit 1
 	:> "${TMP}/a"
 	add_file() {
 		assert_true cond_timedwait 5
@@ -48,7 +48,7 @@ add_test_function test_dirwatch_basic_file_added_race
 test_dirwatch_basic_file_added_race() {
 	local n ret
 
-	TMP=$(mktemp -dt dirwatch)
+	TMP=$(mktemp -dt dirwatch) || exit 1
 	MAX=100
 	add_file() {
 		n=0
@@ -95,7 +95,7 @@ add_test_function test_dirwatch_basic_file_added_race_nflag
 test_dirwatch_basic_file_added_race_nflag() {
 	local n
 
-	TMP=$(mktemp -dt dirwatch)
+	TMP=$(mktemp -dt dirwatch) || exit 1
 	MAX=100
 	add_file() {
 		n=0

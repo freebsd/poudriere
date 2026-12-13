@@ -2,7 +2,7 @@ set -e
 . ./common.sh
 set +e
 
-MASTERMNT=$(mktemp -d)
+MASTERMNT=$(mktemp -d) || exit 1
 
 # Test noclobber support with shash_write
 {

@@ -78,7 +78,7 @@ if [ ${_DID_TMPDIR:-0} -eq 0 ]; then
 	: ${DISTFILES_CACHE:="${TMPDIR}/distfiles"}
 	mkdir -p "${DISTFILES_CACHE}"
 	export TMPDIR
-	TMPDIR=$(mktemp -d)
+	TMPDIR=$(mktemp -d) || exit 1
 	export TMPDIR
 	# This file may be included again
 	_DID_TMPDIR=1

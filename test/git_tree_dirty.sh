@@ -7,7 +7,7 @@ if [ ! -x "${GIT_CMD}" ]; then
 	exit 0
 fi
 PORTSDIR_SRC="${THISDIR%/*}/test-ports/default"
-PORTSDIR="$(mktemp -dt git_tree_dirty)"
+PORTSDIR="$(mktemp -dt git_tree_dirty)" || exit 1
 
 # Setup a test ports tree
 copy_git_init "${PORTSDIR_SRC}" "${PORTSDIR}"

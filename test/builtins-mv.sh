@@ -40,7 +40,7 @@ add_test_function test_mv_dir
 test_mv_dir() {
 	local TMP
 
-	TMP="$(mktemp -dt mv)"
+	TMP="$(mktemp -dt mv)" || exit 1
 	assert_true mkdir -p "${TMP}/a"
 	assert_true mkdir -p "${TMP}/a/b"
 	assert_true mkdir -p "${TMP}/c"
@@ -62,12 +62,12 @@ add_test_function test_mv_dir_xdev
 test_mv_dir_xdev() {
 	local TMP ret TMP_XDEV
 
-	TMP="$(mktemp -dt mv)"
+	TMP="$(mktemp -dt mv)" || exit 1
 	assert_true mkdir -p "${TMP}/a"
 	assert_true mkdir -p "${TMP}/a/b"
 	assert_true mkdir -p "${TMP}/c"
 	( cd "${TMP}" && find . ) > "${TMP}.listing"
-	TMP_XDEV="$(mktemp -dt xdev)"
+	TMP_XDEV="$(mktemp -dt xdev)" || exit 1
 	# Run in sub-shell to check if it exits early.
 	foo() (
 		assert_true ${SUDO-} mount -t tmpfs tmpfs "${TMP_XDEV}"

@@ -27,7 +27,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 
 # TMPDIR=xxx mktemp vs POUDRIERE_TMPDIR usage
 {
-	mkdir_tmpdir=$(mktemp -d)
+	mkdir_tmpdir=$(mktemp -d) || exit 1
 	assert_ret 0 [ -d "${mkdir_tmpdir}" ]
 	tmp=$(TMPDIR=${mkdir_tmpdir} mktemp -u)
 	assert_ret_not 0 [ -e "${tmp}" ]
@@ -38,7 +38,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 
 # -p xxx mktemp vs POUDRIERE_TMPDIR usage
 {
-	mkdir_tmpdir=$(mktemp -d)
+	mkdir_tmpdir=$(mktemp -d) || exit 1
 	assert_ret 0 [ -d "${mkdir_tmpdir}" ]
 	tmp=$(mktemp -p ${mkdir_tmpdir} -u)
 	assert_ret_not 0 [ -e "${tmp}" ]
@@ -93,7 +93,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	mkdir -p "${datatmpdir}"
 	assert_ret 0 [ -e "${datatmpdir}" ]
 	assert_ret 0 [ -n "${POUDRIERE_TMPDIR}" ]
-	mkdir_tmpdir=$(mktemp -d)
+	mkdir_tmpdir=$(mktemp -d) || exit 1
 	assert_ret 0 [ -d "${datatmpdir}" ]
 	tmp=$(TMPDIR=${mkdir_tmpdir} mktemp -u)
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
@@ -114,7 +114,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	mkdir -p "${datatmpdir}"
 	assert_ret 0 [ -e "${datatmpdir}" ]
 	assert_ret 0 [ -n "${POUDRIERE_TMPDIR}" ]
-	mkdir_tmpdir=$(mktemp -d)
+	mkdir_tmpdir=$(mktemp -d) || exit 1
 	assert_ret 0 [ -d "${datatmpdir}" ]
 	tmp=$(mktemp -p ${mkdir_tmpdir} -u)
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
@@ -161,7 +161,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	mkdir -p "${datatmpdir}"
 	assert_ret 0 [ -e "${datatmpdir}" ]
 	assert_ret 0 [ -n "${POUDRIERE_TMPDIR}" ]
-	mkdir_tmpdir=$(mktemp -d)
+	mkdir_tmpdir=$(mktemp -d) || exit 1
 	assert_ret 0 [ -d "${datatmpdir}" ]
 	tmp=$(TMPDIR=${mkdir_tmpdir} mktemp -u)
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
@@ -183,7 +183,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	mkdir -p "${datatmpdir}"
 	assert_ret 0 [ -e "${datatmpdir}" ]
 	assert_ret 0 [ -n "${POUDRIERE_TMPDIR}" ]
-	mkdir_tmpdir=$(mktemp -d)
+	mkdir_tmpdir=$(mktemp -d) || exit 1
 	assert_ret 0 [ -d "${datatmpdir}" ]
 	tmp=$(mktemp -p ${mkdir_tmpdir} -u)
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"

@@ -2,7 +2,7 @@ set -e
 . ./common.sh
 set +e
 
-MASTERMNT=$(mktemp -d)
+MASTERMNT=$(mktemp -d) || exit 1
 
 echo "Working on ${MASTERMNT}"
 SHASH_VAR_PATH="${MASTERMNT}"

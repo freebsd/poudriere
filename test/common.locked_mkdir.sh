@@ -2,7 +2,7 @@ set -e
 . ./common.sh
 set +e
 
-LOCKBASE=$(mktemp -dt poudriere.locked_mkdir)
+LOCKBASE=$(mktemp -dt poudriere.locked_mkdir) || exit 1
 
 assert_pid() {
 	local lineno="$1"

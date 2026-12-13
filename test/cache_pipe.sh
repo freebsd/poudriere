@@ -4,7 +4,7 @@ set +e
 
 USE_CACHE_CALL=1
 
-MASTERMNT=$(mktemp -d)
+MASTERMNT=$(mktemp -d) || exit 1
 
 _lookup_key() {
 	[ $# -ge 2 ] || eargs _lookup_key var_return func [args]
