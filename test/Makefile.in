@@ -488,6 +488,7 @@ TESTS = builtins.sh cache.sh calculate_duration.sh display.sh \
 	shash_basic.sh stripansi.sh timespec.sh timestamp.sh \
 	tmpdir_unusable.sh trap_save.sh $(JAIL_TESTS) prep.sh
 JAIL_TESTS = \
+	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
 	bulk-build-self-immutable-base-schg.sh \
 	bulk-build-self-immutable-base-yes.sh \
@@ -983,6 +984,13 @@ tmpdir_unusable.sh.log: tmpdir_unusable.sh
 trap_save.sh.log: trap_save.sh
 	@p='trap_save.sh'; \
 	b='trap_save.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+bulk-build-quick-crashed-builder-err.sh.log: bulk-build-quick-crashed-builder-err.sh
+	@p='bulk-build-quick-crashed-builder-err.sh'; \
+	b='bulk-build-quick-crashed-builder-err.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
