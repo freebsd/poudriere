@@ -53,8 +53,9 @@ zfs_check()
 	[ -f "${mnt}/boot/kernel/kernel" ] || \
 	    err 1 "The ${MEDIATYPE} media type requires a jail with a kernel"
 	if [ -n "${ORIGIN_IMAGE}" ]; then
-		[ -z "${SNAPSHOT_NAME}" ] || err 1 \
-			"You must specify the snapshot name (-S) when using -i"
+		if [ -z "${SNAPSHOT_NAME}" ]; then
+			err 1 "You must specify the snapshot name (-S) when using -i"
+		fi
 	fi
 }
 
