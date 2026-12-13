@@ -79,7 +79,7 @@ firmware_build()
 		mkdir -p ${WRKDIR}/world/etc/local
 		tar -C ${WRKDIR}/world -X ${excludelist} -cf - usr/local/etc/ | \
 		    tar -xf - -C ${WRKDIR}/world/etc/local --strip-components=3
-		rm -rf ${WRKDIR}/world/usr/local/etc
+		rm -rf ${WRKDIR:?}/world/usr/local/etc
 		ln -s /etc/local ${WRKDIR}/world/usr/local/etc
 	fi
 	# Copy /etc and /var to /conf/base as "reference"
@@ -92,7 +92,7 @@ firmware_build()
 	echo "$CFG_SIZE" > ${WRKDIR}/world/conf/base/var/md_size
 	echo "mount -o ro /dev/gpt/cfg" > ${WRKDIR}/world/conf/default/etc/remount
 	# replace /tmp by a symlink to /var/tmp
-	rm -rf ${WRKDIR}/world/tmp
+	rm -rf ${WRKDIR:?}/world/tmp
 	ln -s /var/tmp ${WRKDIR}/world/tmp
 
 	# Copy save_cfg to /etc
@@ -202,7 +202,7 @@ rawfirmware_build()
 		mkdir -p ${WRKDIR}/world/etc/local
 		tar -C ${WRKDIR}/world -X ${excludelist} -cf - usr/local/etc/ | \
 		    tar -xf - -C ${WRKDIR}/world/etc/local --strip-components=3
-		rm -rf ${WRKDIR}/world/usr/local/etc
+		rm -rf ${WRKDIR:?}/world/usr/local/etc
 		ln -s /etc/local ${WRKDIR}/world/usr/local/etc
 	fi
 	# Copy /etc and /var to /conf/base as "reference"
@@ -215,7 +215,7 @@ rawfirmware_build()
 	echo "$CFG_SIZE" > ${WRKDIR}/world/conf/base/var/md_size
 	echo "mount -o ro /dev/gpt/cfg" > ${WRKDIR}/world/conf/default/etc/remount
 	# replace /tmp by a symlink to /var/tmp
-	rm -rf ${WRKDIR}/world/tmp
+	rm -rf ${WRKDIR:?}/world/tmp
 	ln -s /var/tmp ${WRKDIR}/world/tmp
 
 	# Copy save_cfg to /etc
