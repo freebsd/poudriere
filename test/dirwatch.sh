@@ -129,4 +129,30 @@ test_dirwatch_basic_file_added_race_nflag() {
 	rm -rf "${TMP:?}"
 }
 
+# dirwatch -n must exit with an error when it cannot read the directory, not
+# block as if it were empty.  A preloaded fdopendir() that fails stands in for
+# the failure, which a real directory does not produce.
+add_test_function test_dirwatch_nflag_fdopendir_fails
+test_dirwatch_nflag_fdopendir_fails() {
+	local err ret
+
+	TMP=$(mktemp -dt dirwatch) || exit 1
+	cat > "${TMP:?}/fdopendir.c" <<-EOF
+	#include <dirent.h>
+	#include <errno.h>
+	DIR *fdopendir(int fd) { (void)fd; errno = ENOMEM; return (NULL); }
+	EOF
+	assert_ret 0 cc -shared -fPIC -o "${TMP:?}/fdopendir.so" \
+	    "${TMP:?}/fdopendir.c"
+	mkdir "${TMP:?}/dir"
+	# A preload that fails to load also exits 1, so the warning from
+	# dirwatch proves the stub was used.
+	err="$(timeout 5 env LD_PRELOAD="${TMP:?}/fdopendir.so" \
+	    dirwatch -n "${TMP:?}/dir" 2>&1)"
+	ret=$?
+	assert 1 "${ret}" "dirwatch -n exit status"
+	assert_case '*fdopendir()*' "${err}" "dirwatch -n stderr"
+	rm -rf "${TMP:?}"
+}
+
 run_test_functions
