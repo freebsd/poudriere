@@ -29,6 +29,7 @@ SCRIPTPATH="${SCRIPTPREFIX}/${CMD}"
 POUDRIERE_ETC="${BASEFS}/etc"
 
 : ${DISTFILES_CACHE:=$(mktemp -dt distfiles)}
+: ${DISTFILES_CACHE:?}
 
 mkdir -p ${POUDRIERE_ETC}/poudriere.d ${POUDRIERE_ETC}/run
 rm -f "${POUDRIERE_ETC:?}/poudriere.conf"

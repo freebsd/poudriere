@@ -8,14 +8,14 @@ set +e
 # calls (cpdup). It is only intended to ensure do_clone flag handling does
 # what is expected.
 
-TMPDIR=$(mktemp -dt poudriere.do_clone)
+TMPDIR=$(mktemp -dt poudriere.do_clone) || exit 1
 export TMPDIR
 
 setup_src() {
 	if [ -n "${SRC_DIR}" ]; then
 		rm -rf "${SRC_DIR:?}"
 	fi
-	SRC_DIR=$(mktemp -dt poudriere.do_clone)
+	SRC_DIR=$(mktemp -dt poudriere.do_clone) || exit 1
 	mkdir -p "${SRC_DIR}/deep/path/for/relative/testing"
 	SRC_DIR="${SRC_DIR}/deep/for/relative/testing/path"
 	mkdir -p "${SRC_DIR}/nested/path"

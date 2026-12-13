@@ -469,7 +469,7 @@ fi
 # It's possible that a nested one will try to read from a parent's handle.
 {
 	rm -f "${TMP}"
-	TDIR=$(mktemp -dt mapfile)
+	TDIR=$(mktemp -dt mapfile) || exit 1
 	TMP=$(mktemp -t mapfile)
 
 	i=0
