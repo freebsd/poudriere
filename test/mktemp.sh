@@ -33,7 +33,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert_ret_not 0 [ -e "${tmp}" ]
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert "${mkdir_tmpdir}" "${tmp%/*}"
-	rm -rf "${mkdir_tmpdir}"
+	rm -rf "${mkdir_tmpdir:?}"
 }
 
 # -p xxx mktemp vs POUDRIERE_TMPDIR usage
@@ -44,7 +44,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert_ret_not 0 [ -e "${tmp}" ]
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert "${mkdir_tmpdir}" "${tmp%/*}"
-	rm -rf "${mkdir_tmpdir}"
+	rm -rf "${mkdir_tmpdir:?}"
 }
 
 # # --tmpdir=xxx mktemp vs POUDRIERE_TMPDIR usage
@@ -78,7 +78,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert "${datatmpdir}" "${tmp%/*}"
 	assert_ret_not 0 [ -e "${tmp}" ]
-	rm -rf "${MNT_DATADIR}"
+	rm -rf "${MNT_DATADIR:?}"
 	unset STATUS MNT_DATADIR
 }
 
@@ -99,7 +99,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert_not "${datatmpdir}" "${tmp%/*}"
 	assert "${mkdir_tmpdir}" "${tmp%/*}"
-	rm -rf "${mkdir_tmpdir}" "${datatmpdir}"
+	rm -rf "${mkdir_tmpdir:?}" "${datatmpdir:?}"
 	unset STATUS MNT_DATADIR
 }
 
@@ -120,7 +120,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert_not "${datatmpdir}" "${tmp%/*}"
 	assert "${mkdir_tmpdir}" "${tmp%/*}"
-	rm -rf "${mkdir_tmpdir}" "${datatmpdir}"
+	rm -rf "${mkdir_tmpdir:?}" "${datatmpdir:?}"
 	unset STATUS MNT_DATADIR
 }
 
@@ -145,7 +145,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert_not "${datatmpdir}" "${tmp%/*}"
 	assert_ret_not 0 [ -e "${tmp}" ]
-	rm -rf "${MNT_DATADIR}"
+	rm -rf "${MNT_DATADIR:?}"
 	unset STATUS MNT_DATADIR
 }
 
@@ -167,7 +167,7 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert_not "${datatmpdir}" "${tmp%/*}"
 	assert "${mkdir_tmpdir}" "${tmp%/*}"
-	rm -rf "${mkdir_tmpdir}" "${datatmpdir}"
+	rm -rf "${mkdir_tmpdir:?}" "${datatmpdir:?}"
 	unset STATUS MNT_DATADIR
 }
 
@@ -189,6 +189,6 @@ assert_not '' "${POUDRIERE_TMPDIR-}"
 	assert_not "${POUDRIERE_TMPDIR}" "${tmp%/*}"
 	assert_not "${datatmpdir}" "${tmp%/*}"
 	assert "${mkdir_tmpdir}" "${tmp%/*}"
-	rm -rf "${mkdir_tmpdir}" "${datatmpdir}"
+	rm -rf "${mkdir_tmpdir:?}" "${datatmpdir:?}"
 	unset STATUS MNT_DATADIR
 }

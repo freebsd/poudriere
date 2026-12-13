@@ -129,4 +129,4 @@ elapsed=$((${nowtime} - ${time}))
 [ "${elapsed}" -le 2 ]
 assert 0 $? "Lock waiting too long elapsed=${elapsed}"
 
-rm -rf "${LOCKBASE}"
+rm -rf "${LOCKBASE:?}"

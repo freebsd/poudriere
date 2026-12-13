@@ -18,7 +18,7 @@ while get_test_context; do
 	{
 		n=0
 		max=20
-		find "${TDIR}/" -type f -delete
+		find "${TDIR:?}/" -type f -delete
 		assert_true parallel_start
 		until [ "${n}" -eq "${max}" ]; do
 			assert_true parallel_run touch "${TDIR}/${n}"
@@ -30,7 +30,7 @@ while get_test_context; do
 			assert_true [ -e "${TDIR}/${n}" ]
 			n=$((n + 1))
 		done
-		find "${TDIR}/" -type f -delete
+		find "${TDIR:?}/" -type f -delete
 	}
 
 	{
@@ -88,7 +88,7 @@ while get_test_context; do
 		parallel_stop || ret="$?"
 		assert 95 "${ret}"
 	}
-	rm -rf "${TDIR}"
+	rm -rf "${TDIR:?}"
 
 	capture_output_simple_stop
 	# No errors should have been seen.

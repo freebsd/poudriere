@@ -51,7 +51,7 @@ test_cp_dir() {
 	assert_file - "${TMP}.listing" <<-EOF
 	$(cd "${TMP}.copy" && find .)
 	EOF
-	rm -rf "${TMP}.copy" "${TMP}"
+	rm -rf "${TMP:?}.copy" "${TMP:?}"
 }
 
 run_test_functions

@@ -39,7 +39,7 @@ set_pipefail
 
 	# This pattern is testing that the file is not written until close.
 	# And that teeing does not happen.
-	write_atomic_cmp "${TMP2}" "$(cat "${TMP}"; rm -rf "${TMP2}")" > "${TMP3}"
+	write_atomic_cmp "${TMP2}" "$(cat "${TMP}"; rm -rf "${TMP2:?}")" > "${TMP3}"
 	assert 0 "$?" "pipe exit status"
 	assert_ret 0 diff -u "${TMP}" "${TMP2}"
 	assert_ret 1 [ -s "${TMP3}" ]
@@ -94,7 +94,7 @@ set_pipefail
 
 	# This pattern is testing that the file is not written until close.
 	# And that teeing does happen.
-	write_atomic_cmp -T "${TMP2}" "$(cat "${TMP}"; rm -rf "${TMP2}")" > "${TMP3}"
+	write_atomic_cmp -T "${TMP2}" "$(cat "${TMP}"; rm -rf "${TMP2:?}")" > "${TMP3}"
 	assert 0 "$?" "pipe exit status"
 	assert_ret 0 diff -u "${TMP}" "${TMP2}"
 	assert_ret 0 diff -u "${TMP}" "${TMP3}"

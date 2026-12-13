@@ -19,5 +19,5 @@ MASTERMNT=$(mktemp -d)
 	assert_true shash_unset bucket key
 }
 
-rm -rf "${MASTERMNT}"
+rm -rf "${MASTERMNT:?}"
 exit 0

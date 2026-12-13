@@ -50,5 +50,5 @@ SHASH_VAR_PATH="${MASTERMNT}"
 	assert_ret 143 timed_wait_and_kill_job 10 "%${writerjob}"
 }
 
-rm -rf "${MASTERMNT}"
+rm -rf "${MASTERMNT:?}"
 exit 0

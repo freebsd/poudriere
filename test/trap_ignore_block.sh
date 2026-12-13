@@ -131,4 +131,4 @@ trap '' HUP
 trap '' INT
 trap '' TERM
 
-rm -rf "${ORIGINAL}" "${EXPECTED_0}"
+rm -rf "${ORIGINAL:?}" "${EXPECTED_0:?}"

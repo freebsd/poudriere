@@ -10,11 +10,11 @@ LINES=20
 
 test_cleanup() {
 	if [ -n "${TMP}" ]; then
-		rm -rf "${TMP}"
+		rm -rf "${TMP:?}"
 		unset TMP
 	fi
 	if [ -n "${TMP2}" ]; then
-		rm -rf "${TMP2}"
+		rm -rf "${TMP2:?}"
 		unset TMP2
 	fi
 }
@@ -689,7 +689,7 @@ fi
 	echo "-" >&2
 	procstat -f $$ >&2
 	[ ${JAILED} -eq 0 ] && assert "${expectedfds}" "${fds}" "fd leak 7"
-	rm -rf "${TDIR}"
+	rm -rf "${TDIR:?}"
 	rm -f "${TMP}"
 }
 

@@ -55,7 +55,7 @@ test_mv_dir() {
 	assert_file - "${TMP}.listing" <<-EOF
 	$(cd "${TMP}.copy" && find .)
 	EOF
-	rm -rf "${TMP}.copy" "${TMP}"
+	rm -rf "${TMP:?}.copy" "${TMP:?}"
 }
 
 add_test_function test_mv_dir_xdev
@@ -85,7 +85,7 @@ test_mv_dir_xdev() {
 	foo || ret="$?"
 	umount "${TMP_XDEV}" || :
 	assert "42" "${ret:?}" "foo ret"
-	rm -rf "${TMP_XDEV}" "${TMP}"
+	rm -rf "${TMP_XDEV:?}" "${TMP:?}"
 }
 
 run_test_functions

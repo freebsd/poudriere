@@ -6,7 +6,7 @@ add_test_function test_dirwatch_basic_empty
 test_dirwatch_basic_empty() {
 	TMP=$(mktemp -dt dirwatch)
 	assert_ret 124 timeout 2 dirwatch "${TMP}"
-	rm -rf "${TMP}"
+	rm -rf "${TMP:?}"
 }
 
 add_test_function test_dirwatch_basic_nonempty_timeout
@@ -14,7 +14,7 @@ test_dirwatch_basic_nonempty_timeout() {
 	TMP=$(mktemp -dt dirwatch)
 	:> "${TMP}/a"
 	assert_ret 124 timeout 2 dirwatch "${TMP}"
-	rm -rf "${TMP}"
+	rm -rf "${TMP:?}"
 }
 
 add_test_function test_dirwatch_basic_nonempty_nflag_timeout
@@ -22,7 +22,7 @@ test_dirwatch_basic_nonempty_nflag_timeout() {
 	TMP=$(mktemp -dt dirwatch)
 	:> "${TMP}/a"
 	assert_ret 0 timeout 2 dirwatch -n "${TMP}"
-	rm -rf "${TMP}"
+	rm -rf "${TMP:?}"
 }
 
 add_test_function test_dirwatch_basic_file_added
@@ -41,7 +41,7 @@ test_dirwatch_basic_file_added() {
 	assert_true cond_signal
 	assert_ret 0 timeout 5 dirwatch "${TMP}"
 	assert_ret 143 kill_job 2 "${spawn_job:?}"
-	rm -rf "${TMP}"
+	rm -rf "${TMP:?}"
 }
 
 add_test_function test_dirwatch_basic_file_added_race
@@ -84,11 +84,11 @@ test_dirwatch_basic_file_added_race() {
 		case "${ret}" in
 		124) break ;;
 		esac
-		find "${TMP}" -mindepth 1 -type f -delete
+		find "${TMP:?}" -mindepth 1 -type f -delete
 	done
 	assert "124" "${ret}"
 	assert_ret 143 kill_job 2 "${spawn_job:?}"
-	rm -rf "${TMP}"
+	rm -rf "${TMP:?}"
 }
 
 add_test_function test_dirwatch_basic_file_added_race_nflag
@@ -123,10 +123,10 @@ test_dirwatch_basic_file_added_race_nflag() {
 		assert_true cond_signal
 		assert_true sleep "0.$(randint 1)$(randint 3)"
 		assert_ret 0 timeout 2 dirwatch -n "${TMP}"
-		find "${TMP}" -mindepth 1 -type f -delete
+		find "${TMP:?}" -mindepth 1 -type f -delete
 	done
 	assert_ret 143 kill_job 2 "${spawn_job:?}"
-	rm -rf "${TMP}"
+	rm -rf "${TMP:?}"
 }
 
 run_test_functions

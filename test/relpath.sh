@@ -121,7 +121,7 @@ assert "${bar_real}" "${bar_ABS}"
 assert_true in_reldir foo assert_dir "${foo_real}" "${foo_ABS}"
 assert_true in_reldir bar assert_dir "${bar_real}" "${bar_ABS}"
 
-rm -rf "${foo}"
+rm -rf "${foo:?}"
 
 save_DEVFD="${DEVFD}"
 save_DEVFD_ABS="${DEVFD_ABS}"

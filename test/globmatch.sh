@@ -11,4 +11,4 @@ echo ${tdir}/*
 assert_ret 0 globmatch "${tdir}/*"
 assert_ret 1 dirempty "${tdir}"
 
-rm -rf "${tdir}"
+rm -rf "${tdir:?}"

@@ -341,5 +341,5 @@ SHASH_VAR_PATH="${MASTERMNT}"
 	USE_CACHE_CALL=1
 }
 
-rm -rf "${MASTERMNT}"
+rm -rf "${MASTERMNT:?}"
 exit 0

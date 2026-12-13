@@ -89,7 +89,7 @@ fi
 ERR_CHECK="$(mktemp -ut err)"
 
 mkdir -p ${POUDRIERE_ETC}/poudriere.d ${POUDRIERE_ETC}/run
-rm -f "${POUDRIERE_ETC}/poudriere.conf"
+rm -f "${POUDRIERE_ETC:?}/poudriere.conf"
 local_write_atomic_cmp "${POUDRIERE_ETC}/poudriere.d/poudriere.conf" << EOF
 NO_ZFS=yes
 BASEFS=${BASEFS}
@@ -937,7 +937,7 @@ cleanup() {
 				{ cat "${ERR_CHECK}"; } >&2
 			fi
 		else
-			rm -rf "${TMPDIR}"
+			rm -rf "${TMPDIR:?}"
 		fi
 	fi
 	msg_dev "exit()" >&2

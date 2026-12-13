@@ -366,5 +366,5 @@ assert_ret_not 0 shash_get pkgname-origin "pkg 1.7" value
 	assert_ret 0 shash_unset description "pkg foo"
 }
 
-rm -rf "${MASTERMNT}"
+rm -rf "${MASTERMNT:?}"
 exit 0

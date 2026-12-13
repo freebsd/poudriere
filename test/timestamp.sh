@@ -191,4 +191,4 @@ test_timestamp_forwards_sigterm() {
 
 run_test_functions
 
-rm -f ${STDOUT}* ${STDERR}*
+rm -f ${STDOUT:?}* ${STDERR:?}*

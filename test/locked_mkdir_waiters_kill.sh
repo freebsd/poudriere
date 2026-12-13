@@ -220,4 +220,4 @@ until [ "${n}" -eq "${max}" ]; do
 	n=$((n + 1))
 done
 
-rm -rf "${LOCKBASE}"
+rm -rf "${LOCKBASE:?}"
