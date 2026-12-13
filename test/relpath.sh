@@ -114,7 +114,11 @@ assert_true in_reldir bar assert_dir "${bar_real}" "${bar_ABS}"
 cd /var/run
 assert "../../dev/fd" "${DEVFD}"
 assert "/dev/fd" "${DEVFD_ABS}"
-assert "../..${foo_real}" "${foo}" 5
+# A TMPDIR under /var shares that prefix with /var/run.
+case "${foo_real}" in
+/var/*) assert "..${foo_real#/var}" "${foo}" 5 ;;
+*) assert "../..${foo_real}" "${foo}" 5 ;;
+esac
 assert "../.." "${bar}" 6
 assert "${foo_real}" "${foo_ABS}"
 assert "${bar_real}" "${bar_ABS}"
