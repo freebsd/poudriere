@@ -7253,7 +7253,7 @@ gather_port_vars_process_depqueue_enqueue() {
 	local dep_originspec="$2"
 	local queue="$3"
 	local rdep="$4"
-	local origin dep_pkgname
+	local origin dep_pkgname qdir
 
 	# Add this origin into the gatherqueue if not already done.
 	if shash_get originspec-pkgname "${dep_originspec}" dep_pkgname; then
@@ -7269,10 +7269,9 @@ gather_port_vars_process_depqueue_enqueue() {
 
 	msg_debug "gather_port_vars_process_depqueue_enqueue (${COLOR_PORT}${originspec}${COLOR_RESET}): Adding ${COLOR_PORT}${dep_originspec}${COLOR_RESET} into the ${queue} (rdep=${COLOR_PORT}${rdep}${COLOR_RESET})"
 	# Another worker may have created it
-	if mkdir "${queue}/${dep_originspec%/*}!${dep_originspec#*/}" \
-	    2>&${fd_devnull}; then
-		echo "${rdep}" > \
-		    "${queue}/${dep_originspec%/*}!${dep_originspec#*/}/rdep"
+	qdir="${queue:?}/${dep_originspec%/*}!${dep_originspec#*/}"
+	if mkdir "${qdir:?}" 2>&${fd_devnull}; then
+		echo "${rdep}" > "${qdir:?}/rdep"
 	fi
 }
 
