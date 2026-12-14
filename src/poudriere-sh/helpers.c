@@ -31,6 +31,7 @@
 #include <errno.h>
 #include <fnmatch.h>
 #include <limits.h>
+#include <signal.h>
 #include <string.h>
 #include <stdlib.h>
 #include <sysexits.h>
@@ -38,7 +39,16 @@
 #include "bltin/bltin.h"
 #include "exec.h"
 #include "eval.h"
+/* helpers.h defines its own ckmalloc family: see the comment above ckmalloc there. */
+#define ckmalloc sh_ckmalloc
+#define ckrealloc sh_ckrealloc
+#define ckfree sh_ckfree
+#include "memalloc.h"
+#undef ckmalloc
+#undef ckrealloc
+#undef ckfree
 #include "syntax.h"
+#include "trap.h"
 #include "var.h"
 #include "helpers.h"
 
@@ -423,6 +433,98 @@ _gsubcmd(int argc, char **argv)
 		    "<replacement> [var_return]");
 	var_return = argc == 5 && argv[4][0] != '\0' ? argv[4] : "_gsub";
 	return (_gsub(argv, var_return));
+}
+
+/*
+ * Like _gsub, but looks again at the result until the pattern no longer
+ * matches. Stores it in var_return, or prints it when print is set, using
+ * var_return as scratch: the caller, gsub_allcmd, restores it. Returns
+ * 128+signal on a pending trapped signal, with var_return holding the last
+ * pass.
+ */
+static int
+_gsub_all(char **argv, const char *var_return, bool print)
+{
+	struct stackmark smark;
+	char *pass_argv[5];
+	const char *cur, *next;
+	char *prev;
+	int ret;
+	bool done;
+
+	cur = argv[1];
+	pass_argv[0] = argv[0];
+	pass_argv[2] = argv[2];
+	pass_argv[3] = argv[3];
+	pass_argv[4] = NULL;
+	for (;;) {
+		setstackmark(&smark);
+		/* _gsub may edit its string in place and frees the old value */
+		prev = stsavestr(cur);
+		pass_argv[1] = stsavestr(cur);
+		ret = _gsub(pass_argv, var_return);
+		next = lookupvar(var_return);
+		done = ret != 0 || next == NULL || strcmp(next, prev) == 0;
+		if (done && ret == 0 && next != NULL && print)
+			printf("%s\n", prev);
+		popstackmark(&smark);
+		if (done)
+			return (ret != 0 ? ret : (next == NULL));
+		cur = next;
+		if (pendingsig != 0 && pendingsig != SIGINFO)
+			return (128 + pendingsig);
+	}
+}
+
+int
+_gsub_allcmd(int argc, char **argv)
+{
+	const char *var_return;
+
+	if (argc != 4 && argc != 5)
+		errx(EX_USAGE, "%s", "Usage: _gsub_all <string> <pattern> "
+		    "<replacement> [var_return]");
+	if (argv[2][0] == '\0')
+		errx(EX_USAGE, "%s", "empty pattern");
+	var_return = argc == 5 && argv[4][0] != '\0' ? argv[4] : "_gsub_all";
+	return (_gsub_all(argv, var_return, false));
+}
+
+int
+gsub_allcmd(int argc, char **argv)
+{
+	struct stackmark smark;
+	const char *old;
+	int ret;
+
+	if (argc != 4 && argc != 5)
+		errx(EX_USAGE, "%s", "Usage: gsub_all <string> <pattern> "
+		    "<replacement> [var_return]");
+	if (argv[2][0] == '\0')
+		errx(EX_USAGE, "%s", "empty pattern");
+	if (argc == 5 && argv[4][0] != '\0')
+		return (_gsub_all(argv, argv[4], false));
+	/*
+	 * Printing uses the caller's _gsub_all as scratch: put back what it
+	 * held, or that it was unset.
+	 */
+	setstackmark(&smark);
+	old = lookupvar("_gsub_all");
+	if (old != NULL)
+		old = stsavestr(old);
+	ret = _gsub_all(argv, "_gsub_all", true);
+	if (old != NULL) {
+		if (setvarsafe("_gsub_all", old, 0) && ret == 0)
+			ret = 1;
+	} else {
+		/* unsetvar frees the variable: it must run with INTOFF. */
+		INTOFF;
+		if (unsetvar("_gsub_all") && ret == 0)
+			ret = 1;
+		INTON;
+	}
+	popstackmark(&smark);
+	return (ret);
 }
 
 int

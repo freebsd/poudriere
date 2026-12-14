@@ -13,7 +13,9 @@ getvarcmd -n		getvar
 _gsub_var_namecmd -n	_gsub_var_name
 _gsub_badcharscmd -n	_gsub_badchars
 _gsubcmd -n		_gsub
+_gsub_allcmd -n	_gsub_all
 gsubcmd -n		gsub
+gsub_allcmd -n	gsub_all
 have_builtin -n		have_builtin
 issetcmd -n		isset
 locked_mkdircmd		locked_mkdir

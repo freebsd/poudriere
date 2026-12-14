@@ -87,6 +87,7 @@ _gsub() {
 }
 fi
 
+if ! type _gsub_all 2>/dev/null >&2; then
 # Like _gsub, but looks again at the result until the pattern no longer
 # matches, so a run longer than the pattern is replaced whole.
 # Expects: a replacement that cannot recreate the pattern; "/" for "//" can't.
@@ -108,6 +109,20 @@ _gsub_all() {
 	done
 	setvar "${gsuba_out_var:?}" "${gsuba_str?}"
 }
+fi
+
+if ! type gsub_all 2>/dev/null >&2; then
+# Like _gsub_all, but prints the result when there is no var_return, as gsub
+# does.  The caller's _gsub_all, the scratch variable, is left as it was.
+gsub_all() {
+	local _gsub_all
+
+	_gsub_all "$@" || return
+	case "${4-}" in
+	"") echo "${_gsub_all?}" ;;
+	esac
+}
+fi
 
 if ! type _gsub_var_name 2>/dev/null >&2; then
 _gsub_var_name() {
