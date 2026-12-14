@@ -198,6 +198,7 @@ JAIL_TESTS= \
 	bulk-build-inc-trim_orphaned_build_deps.sh \
 	bulk-build-multiple-eligible-in-queue.sh \
 	bulk-build-origin_has_pkgbase.sh \
+	bulk-build-portbuild-user-jail-only.sh \
 	bulk-build-porttesting.sh \
 	bulk-build-queue-race-double-job_done.sh \
 	bulk-build-quick-1-dep.sh \

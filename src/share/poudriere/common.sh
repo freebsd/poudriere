@@ -3015,7 +3015,7 @@ enter_interactive() {
 	case "${PORTBUILD_USER}" in
 	"root") ;;
 	*)
-		chown -R "${PORTBUILD_USER}" "${MASTERMNT:?}/wrkdirs"
+		chown -R "${PORTBUILD_UID:?}" "${MASTERMNT:?}/wrkdirs"
 		;;
 	esac
 	case "${EMULATOR:+set}" in
@@ -5634,7 +5634,7 @@ build_port() {
 			case "${JUSER}" in
 			"root") ;;
 			*)
-				chown -R ${JUSER} "${mnt:?}/wrkdirs"
+				chown -R "${PORTBUILD_UID:?}" "${mnt:?}/wrkdirs"
 				;;
 			esac
 			;;
@@ -5710,7 +5710,12 @@ build_port() {
 			${NULLMOUNT} \
 				"${PACKAGES:?}/.npkg/${pkgname:?}" \
 				"${mnt:?}/.npkg"
-			chown -R ${JUSER} "${mnt:?}/.npkg"
+			case "${JUSER:?}" in
+			"root") ;;
+			*)
+				chown -R "${PORTBUILD_UID:?}" "${mnt:?}/.npkg"
+				;;
+			esac
 			:> "${mnt:?}/.npkg_mounted"
 
 			pkgenv="${PKGENV}"

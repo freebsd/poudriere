@@ -563,6 +563,7 @@ JAIL_TESTS = \
 	bulk-build-inc-trim_orphaned_build_deps.sh \
 	bulk-build-multiple-eligible-in-queue.sh \
 	bulk-build-origin_has_pkgbase.sh \
+	bulk-build-portbuild-user-jail-only.sh \
 	bulk-build-porttesting.sh \
 	bulk-build-queue-race-double-job_done.sh \
 	bulk-build-quick-1-dep.sh \
@@ -2093,6 +2094,13 @@ bulk-build-multiple-eligible-in-queue.sh.log: bulk-build-multiple-eligible-in-qu
 bulk-build-origin_has_pkgbase.sh.log: bulk-build-origin_has_pkgbase.sh
 	@p='bulk-build-origin_has_pkgbase.sh'; \
 	b='bulk-build-origin_has_pkgbase.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+bulk-build-portbuild-user-jail-only.sh.log: bulk-build-portbuild-user-jail-only.sh
+	@p='bulk-build-portbuild-user-jail-only.sh'; \
+	b='bulk-build-portbuild-user-jail-only.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
