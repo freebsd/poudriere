@@ -1,0 +1,40 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Wed, 1 Oct 2025 22:46:02 -0700
+Subject: [PATCH] sh: Drop -x patch preventing EPIPE workaround.
+
+If set -x is set before a trap is invoked, the trap itself is traced out
+to stderr. The problem comes when stderr is gone. A workaround is to
+use a pattern such as:
+	trap "{ set +x; } 2>/dev/null; trap_handler" SIG
+This will cause the trap_handler to be called without set -x set and
+avoids EPIPE.
+
+---
+diff --git external/sh/eval.c external/sh/eval.c
+index db9827166..d2894762c 100644
+--- external/sh/eval.c
++++ external/sh/eval.c
+@@ -455,7 +455,6 @@ evalredir(union node *n, int flags)
+ 	volatile int in_redirect = 1;
+ 
+ 	oexitstatus = exitstatus;
+-	xtracestr("%s", "{");
+ 	expredir(n->nredir.redirect);
+ 	savehandler = handler;
+ 	if (setjmp(jmploc.loc)) {
+@@ -463,7 +462,6 @@ evalredir(union node *n, int flags)
+ 
+ 		handler = savehandler;
+ 		e = exception;
+-		xtracestr("%s", "}!");
+ 		popredir();
+ 		if (e == EXERROR && in_redirect) {
+ 			FORCEINTON;
+@@ -481,7 +479,6 @@ evalredir(union node *n, int flags)
+ 	INTOFF;
+ 	handler = savehandler;
+ 	popredir();
+-	xtracestr("%s", "}");
+ 	INTON;
+ }
+ 

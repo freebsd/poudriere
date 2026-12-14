@@ -1,0 +1,18 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Thu, 30 Oct 2025 09:38:52 -0700
+Subject: [PATCH] sh leaked INTOFF: make into an assert
+
+
+---
+diff --git external/sh/eval.c external/sh/eval.c
+index 99a560a25..c5fbfc5ed 100644
+--- external/sh/eval.c
++++ external/sh/eval.c
+@@ -1284,6 +1284,7 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
+ 		if (suppressint > savesuppressint &&
+ 		    cmdentry.u.index != DOTCMD &&
+ 		    cmdentry.u.index != EVALCMD) {
++			assert(savesuppressint == suppressint);
+ 			error("leaked INTOFF/INTON %d != %ld",
+ 			    savesuppressint, suppressint);
+ 		}

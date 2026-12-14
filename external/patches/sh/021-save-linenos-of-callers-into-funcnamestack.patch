@@ -1,3 +1,9 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Mon, 13 Oct 2025 18:05:32 -0700
+Subject: [PATCH] sh: save linenos of callers into FUNCNAMESTACK
+
+
+---
 diff --git external/sh/error.c external/sh/error.c
 index a69f42ab8..64922067e 100644
 --- external/sh/error.c

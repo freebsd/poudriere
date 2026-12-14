@@ -1,0 +1,32 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Mon, 17 Nov 2025 18:07:10 -0800
+Subject: [PATCH] sh: Fix job pointer invalidation with trapsasync
+
+Taken from FreeBSD: https://reviews.freebsd.org/D53793
+
+---
+diff --git external/sh/jobs.c external/sh/jobs.c
+index 0b72118a7..5f84acb5c 100644
+--- external/sh/jobs.c
++++ external/sh/jobs.c
+@@ -1079,6 +1079,7 @@ waitforjob(struct job *jp, int *signaled)
+ #if JOBS
+ 	int propagate_int = jp->jobctl && jp->foreground;
+ #endif
++	int jobindex;
+ 	int status;
+ 	int st;
+ 
+@@ -1086,8 +1087,11 @@ waitforjob(struct job *jp, int *signaled)
+ 	TRACE(("waitforjob(%%%td) called\n", jp - jobtab + 1));
+ 	while (jp->state == 0)
+ 		if (dowait(DOWAIT_BLOCK | (Tflag ? DOWAIT_SIG |
+-		    DOWAIT_SIG_TRAP : 0), jp) == -1)
++		    DOWAIT_SIG_TRAP : 0), jp) == -1) {
++			jobindex = jp - jobtab;
+ 			dotrap();
++			jp = jobtab + jobindex;
++		}
+ #if JOBS
+ 	if (jp->jobctl) {
+ 		if (ttyfd >= 0 && tcsetpgrp(ttyfd, rootpid) < 0)

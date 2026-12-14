@@ -1,0 +1,20 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Thu, 30 Oct 2025 09:31:45 -0700
+Subject: [PATCH] sh: leaked INTON doesn't make sense for evalcmd.
+
+
+---
+diff --git external/sh/eval.c external/sh/eval.c
+index 02736fa83..99a560a25 100644
+--- external/sh/eval.c
++++ external/sh/eval.c
+@@ -1282,7 +1282,8 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
+ 		flushall();
+ #ifndef NDEBUG
+ 		if (suppressint > savesuppressint &&
+-		    cmdentry.u.index != DOTCMD) {
++		    cmdentry.u.index != DOTCMD &&
++		    cmdentry.u.index != EVALCMD) {
+ 			error("leaked INTOFF/INTON %d != %ld",
+ 			    savesuppressint, suppressint);
+ 		}

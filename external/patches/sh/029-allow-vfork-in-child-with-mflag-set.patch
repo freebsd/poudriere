@@ -1,9 +1,9 @@
-commit cfe49947c69e1d3877347edb0073cee116b3a7a2
-Author: Bryan Drewery <bryan@shatow.net>
-Date:   Thu Nov 20 07:44:51 2025 -0800
+From: Bryan Drewery <bryan@shatow.net>
+Date: Thu, 20 Nov 2025 07:44:51 -0800
+Subject: [PATCH] sh: Allow vfork in child with mflag set
 
-    sh: Allow vfork in child with mflag set
 
+---
 diff --git external/sh/eval.c external/sh/eval.c
 index c5fbfc5ed..852b282b4 100644
 --- external/sh/eval.c

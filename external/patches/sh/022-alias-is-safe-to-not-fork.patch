@@ -1,3 +1,9 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Thu, 30 Oct 2025 17:25:01 -0700
+Subject: [PATCH] sh: $(alias) is safe to not fork.
+
+
+---
 diff --git external/sh/eval.c external/sh/eval.c
 index 13fa4b28a..02736fa83 100644
 --- external/sh/eval.c
