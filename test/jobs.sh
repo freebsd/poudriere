@@ -761,7 +761,7 @@ test_jobs_6() {
 	assert_true get_jobs "${TMP}"
 	assert_file - "${TMP}" <<-EOF
 	EOF
-	assert_false pgrep -l -g "${sleep2_pid}" >&2
+	assert_ret 1 pgrep -l -g "${sleep2_pid:?}" >&2
 }
 
 # kill_all_jobs
@@ -825,7 +825,7 @@ test_jobs_8() {
 	EOF
 	# assert_false expect_error_on_stderr kill -0 %"${sleep1_jobid}"
 	assert_ret 127 wait %"${sleep1_jobid}"
-	assert_false pgrep -l -g "${sleep1_pid}" >&2
+	assert_ret 1 pgrep -l -g "${sleep1_pid:?}" >&2
 	assert_false expect_error_on_stderr kill -0 %"${sleep2_jobid}"
 	assert_ret 127 wait %"${sleep2_jobid}"
 	assert_false expect_error_on_stderr kill -0 %"${sleep3_jobid}"
@@ -897,7 +897,7 @@ test_jobs_9() {
 
 	assert_runs_between 0 3 assert_ret 137 kill_job 1 %"${sleep4_jobid}"
 	assert_false expect_error_on_stderr kill -0 %"${sleep4_jobid}"
-	assert_false pgrep -l -g "${sleep4_pid}" >&2
+	assert_ret 1 pgrep -l -g "${sleep4_pid:?}" >&2
 	assert_true get_jobs "${TMP}"
 	assert_file - "${TMP}" <<-EOF
 	EOF
