@@ -57,4 +57,15 @@ test_dirempty_not_a_directory() {
 	rm -rf "${tdnad_dir:?}"
 }
 
+# A readdir() error makes dirempty fail and say why, not answer "empty".
+# The child shell is the bundled sh, whose builtin runs, or /bin/sh, which
+# runs the program.
+add_test_function test_dirempty_readdir_fails
+test_dirempty_readdir_fails() {
+	# shellcheck disable=SC2016 # the child shell expands it
+	assert_preload_fails readdir \
+	    'struct dirent *readdir(DIR *d) { (void)d; errno = EIO; return (NULL); }' \
+	    1 "${SH:?}" -c 'dirempty "${1:?}"' sh
+}
+
 run_test_functions

@@ -160,4 +160,20 @@ test_dirwatch_nflag_fdopendir_enoent() {
 	    66 dirwatch -n
 }
 
+# A readdir() error ends dirwatch -n with an error, not a wait as if the
+# directory were empty; ENOENT has the status of a removed directory.
+add_test_function test_dirwatch_nflag_readdir_fails
+test_dirwatch_nflag_readdir_fails() {
+	assert_preload_fails readdir \
+	    'struct dirent *readdir(DIR *d) { (void)d; errno = EIO; return (NULL); }' \
+	    1 dirwatch -n
+}
+
+add_test_function test_dirwatch_nflag_readdir_enoent
+test_dirwatch_nflag_readdir_enoent() {
+	assert_preload_fails readdir \
+	    'struct dirent *readdir(DIR *d) { (void)d; errno = ENOENT; return (NULL); }' \
+	    66 dirwatch -n
+}
+
 run_test_functions

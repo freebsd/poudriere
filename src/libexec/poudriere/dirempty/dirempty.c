@@ -27,6 +27,7 @@
 #include <sys/types.h>
 #include <stdbool.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <string.h>
 #include <stdlib.h>
@@ -44,6 +45,7 @@ dir_empty_fd(int fd)
 	struct dirent *ent;
 	bool ret = true;
 	DIR *d;
+	int serrno;
 
 #ifdef SHELL
 	INTOFF;
@@ -55,6 +57,7 @@ dir_empty_fd(int fd)
 		err(EXIT_FAILURE, "fdopendir()");
 	}
 
+	errno = 0;
 	while ((ent = readdir(d))) {
 		if (strcmp(ent->d_name, ".") == 0 ||
 		    (strcmp(ent->d_name, "..")) == 0) {
@@ -63,10 +66,13 @@ dir_empty_fd(int fd)
 		ret = false;
 		break;
 	}
+	serrno = errno;
 	fdclosedir(d);
 #ifdef SHELL
 	INTON;
 #endif
+	if (ent == NULL && serrno != 0)
+		errc(EXIT_FAILURE, serrno, "readdir()");
 	return (ret);
 }
 

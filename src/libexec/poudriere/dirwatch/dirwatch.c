@@ -69,6 +69,7 @@ dir_nonempty_fd(int fd)
 		warn("fdopendir()");
 		goto out;
 	}
+	errno = 0;
 	while ((ent = readdir(d))) {
 		if (strcmp(ent->d_name, ".") == 0 ||
 		    (strcmp(ent->d_name, "..")) == 0) {
@@ -76,6 +77,10 @@ dir_nonempty_fd(int fd)
 		}
 		ret = 1;
 		break;
+	}
+	if (ent == NULL && errno != 0) {
+		ret = errno == ENOENT ? DIR_GONE : -1;
+		warn("readdir()");
 	}
 	(void)fdclosedir(d);
 out:
