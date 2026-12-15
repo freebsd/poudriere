@@ -1,3 +1,17 @@
+# A builtin runs inside the shell's own process when run as a command;
+# -n keeps it there for `$(cmd)` too, which otherwise forks.
+# So beyond what it is for, it must leave the shell as it found it:
+# - Keep INTOFF/INTON balanced, and hold INTOFF around allocation:
+#   helpers.h's ckmalloc() aborts without it.
+# - err(), errx() and exit(n) longjmp out: first close, free and undo
+#   what it took.
+# - A static outlives the call: reset on entry each one meant for one call.
+# - Write through the shell's output (bltin.h's printf): under -n,
+#   `$(cmd)` reads out1, not fd 1. Avoid stdio on stdin: it buffers
+#   input the shell still needs.
+# - It cannot run traps itself: where a wait fails with EINTR, or a loop
+#   may not end, return 128 + pendingsig once a trapped signal sets it.
+# - No exec(2): it would replace the shell.
 alarmcmd -n		alarm
 chmodcmd -n		chmod
 clockcmd -n		clock
