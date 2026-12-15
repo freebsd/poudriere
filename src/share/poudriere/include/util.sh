@@ -3337,6 +3337,40 @@ time_bounded_loop() {
 	hash_set tbl_timeout "${tbl_idx}" "${tbl_timeout}"
 }
 
+# Run a fail point: signal its channel, sleep, then wait to be released,
+# each only when its variable is set. <name>_SIGNAL=<chan> signals that the
+# point was reached and goes on; <name>_SLEEP is for fp_sleep; <name>_WAIT=
+# <chan> holds until the channel is signalled. A channel is as cond_signal
+# takes it; poudriere has no CONDVAR_DIR, so there it must be absolute.
+# Returns: fp_sleep's status when its sleep fails, with the wait not made;
+#   errs when a signal or wait fails, a relative channel in poudriere
+#   included.
+# Expects: one process at a time at a point with _WAIT set; a second waits
+#   for a release of its own.
+fp_hit() {
+	[ $# -eq 1 ] || eargs fp_hit fp_name
+	local fph_name="${1:?}"
+	local fph_chan
+
+	getvar "${fph_name:?}_SIGNAL" fph_chan || fph_chan=
+	case "${fph_chan:+set}" in
+	set)
+		msg_warn "${fph_name:?} signalling ${fph_chan:?}"
+		cond_signal -f "${fph_chan:?}" "${fph_name:?}" ||
+		    err 1 "fp_hit: ${fph_name:?}: cannot signal ${fph_chan:?}"
+		;;
+	esac
+	fp_sleep "${fph_name:?}_SLEEP" || return
+	getvar "${fph_name:?}_WAIT" fph_chan || fph_chan=
+	case "${fph_chan:+set}" in
+	set)
+		msg_warn "${fph_name:?} waiting for ${fph_chan:?}"
+		cond_wait "${fph_chan:?}" ||
+		    err 1 "fp_hit: ${fph_name:?}: wait for ${fph_chan:?} failed"
+		;;
+	esac
+}
+
 sleep_random() {
 	local int
 
