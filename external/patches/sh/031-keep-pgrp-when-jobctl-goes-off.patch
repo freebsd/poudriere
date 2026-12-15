@@ -1,0 +1,29 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Tue, 15 Dec 2026 15:59:07 -0800
+Subject: [PATCH] sh: Keep the process group when job control goes off
+ without a tty
+
+With no tty, setjobctl(1) calls jobctl_notty(), which in a
+non-interactive shell turns jobctl on and returns without recording a
+process group, so initialpgrp keeps its startup value of 0. A later
+`set +m` then runs setpgid(0, initialpgrp), and a pgid of 0 means the
+caller's own pid, so the shell leaves its job's group for a new one and
+a signal sent to that group no longer reaches it.
+
+Set initialpgrp to -1 there, as setjobctl() already does for a shell
+started in the background before it calls jobctl_notty(). setpgid()
+refuses a negative pgid, so the shell stays in its group.
+
+---
+diff --git external/sh/jobs.c external/sh/jobs.c
+index ff36bfa6d9..c9d2067e0d 100644
+--- external/sh/jobs.c
++++ external/sh/jobs.c
+@@ -165,6 +165,7 @@ jobctl_notty(void)
+ 		ttyfd = -1;
+ 	}
+ 	if (!iflag) {
++		initialpgrp = -1;
+ 		setsignal(SIGTSTP);
+ 		setsignal(SIGTTOU);
+ 		setsignal(SIGTTIN);
