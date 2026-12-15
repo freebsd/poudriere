@@ -119,6 +119,7 @@ TESTS=\
 	shash-race-piped.sh \
 	shash-race-piped-noclobber.sh \
 	shellcheck.sh \
+	skip_unless_root.sh \
 	stack.sh \
 	stripansi.sh \
 	test_contexts.sh \

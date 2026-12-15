@@ -516,12 +516,12 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	required_env.sh run_to_file.sh setup_traps.sh setvar.sh \
 	shash-basic.sh shash-noclobber.sh shash-noclobber-piped.sh \
 	shash-race.sh shash-race-noclobber.sh shash-race-piped.sh \
-	shash-race-piped-noclobber.sh shellcheck.sh stack.sh \
-	stripansi.sh test_contexts.sh test_contexts_expand.sh \
-	time_bounded_loop.sh timeout.sh timespec.sh timestamp.sh \
-	tmpdir_unusable.sh trap_ignore_block.sh trap_save.sh \
-	trap_save_block.sh trim.sh write_atomic.sh \
-	write_atomic-piped.sh write_atomic_cmp.sh \
+	shash-race-piped-noclobber.sh shellcheck.sh \
+	skip_unless_root.sh stack.sh stripansi.sh test_contexts.sh \
+	test_contexts_expand.sh time_bounded_loop.sh timeout.sh \
+	timespec.sh timestamp.sh tmpdir_unusable.sh \
+	trap_ignore_block.sh trap_save.sh trap_save_block.sh trim.sh \
+	write_atomic.sh write_atomic-piped.sh write_atomic_cmp.sh \
 	write_atomic_cmp-piped.sh $(JAIL_TESTS) prep.sh
 JAIL_TESTS = \
 	bulk-MOVED-default.sh \
@@ -1553,6 +1553,13 @@ shash-race-piped-noclobber.sh.log: shash-race-piped-noclobber.sh
 shellcheck.sh.log: shellcheck.sh
 	@p='shellcheck.sh'; \
 	b='shellcheck.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+skip_unless_root.sh.log: skip_unless_root.sh
+	@p='skip_unless_root.sh'; \
+	b='skip_unless_root.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
