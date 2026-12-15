@@ -1152,6 +1152,12 @@ _trap_pre_handler2() {
 # {} 2>/dev/null is used to avoid set -x SIGPIPE; set +x done in there.
 # after set +x is done we call _trap_pre_handler2 to redirect stderr.
 alias trap_pre_handler='{ _trap_pre_handler; } 2>/dev/null; _trap_pre_handler2'
+# Run the exit handlers for the caught signal, then end the process: a nonzero
+# status a handler returns, other than the signal's own, is the exit status,
+# and the signal is re-raised only while the status is still its own, 128 plus
+# its number.
+# Runs in: a process that called setup_traps, as its trap for INT, HUP, PIPE
+#   and TERM
 sig_handler() {
 	local ret
 	local -
@@ -1202,12 +1208,10 @@ sig_handler() {
 		"${exit_handler}" || ret="$?"
 	done
 	trap - "${sig}"
-	# A handler may have changed the status, but if not raise.
-	if [ "${ret}" -gt 128 ]; then
-		raise "$(kill -l "${ret}")"
-	else
-		exit "${ret}"
-	fi
+	case "${ret?}" in
+	"${sig_ret?}") raise "${sig:?}" ;;
+	*) exit "${ret:?}" ;;
+	esac
 }
 
 # Take "return" value from real exit handler and exit with it.

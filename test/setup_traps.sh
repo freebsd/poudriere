@@ -188,6 +188,24 @@ test_exit_handler_sets_code_with_return() {
 	EOF
 }
 
+# 145 is 128 + SIGSTOP: raising it stopped the process before it could exit.
+add_test_function test_handler_returns_sigstop_status
+test_handler_returns_sigstop_status() {
+	assert_handler_status_exits 145 return "Done(145)"
+}
+
+# 144 is 128 + SIGURG: raising it did nothing, and the process carried on.
+add_test_function test_handler_returns_sigurg_status
+test_handler_returns_sigurg_status() {
+	assert_handler_status_exits 144 return "Done(144)"
+}
+
+# 131 is 128 + SIGQUIT: raising it quit the process with a core dump.
+add_test_function test_handler_returns_sigquit_status
+test_handler_returns_sigquit_status() {
+	assert_handler_status_exits 131 return "Done(131)"
+}
+
 # Should NOT exit SIGPIPE from handler
 add_test_function test_no_sigpipe_in_handler
 test_no_sigpipe_in_handler() {
