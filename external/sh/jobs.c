@@ -157,6 +157,7 @@ jobctl_notty(void)
 		ttyfd = -1;
 	}
 	if (!iflag) {
+		initialpgrp = -1;
 		setsignal(SIGTSTP);
 		setsignal(SIGTTOU);
 		setsignal(SIGTTIN);

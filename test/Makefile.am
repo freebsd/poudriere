@@ -63,6 +63,7 @@ TESTS=\
 	hash_stack.sh \
 	in_dir.sh \
 	jail_runs.sh \
+	jobctl_notty.sh \
 	jobs.sh \
 	list.sh \
 	locked_mkdir.sh \
