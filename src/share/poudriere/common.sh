@@ -28,6 +28,8 @@
 
 EX_USAGE=64
 EX_DATAERR=65
+# shellcheck disable=SC2034 # read by include/util.sh
+EX_NOINPUT=66
 EX_SOFTWARE=70
 EX_IOERR=74
 
