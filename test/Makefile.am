@@ -16,7 +16,6 @@ EXTRA_DIST= $(TESTS) \
 	    runtest.sh
 
 XFAIL_TESTS= \
-	bulk-build-inc-pkgclean-subpackage.sh \
 	bulk-build-inc-subpackage-deleted-subpackage.sh \
 	distclean-overlays.sh \
 	err.sh \

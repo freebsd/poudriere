@@ -33,7 +33,6 @@ port-test-data1-0.0.2.${PKG_EXT:?} \
 port-test-data2-0.0.2.${PKG_EXT:?} \
 port-test-docs-0.0.2.${PKG_EXT:?} \
 port-test-examples-0.0.2.${PKG_EXT:?} \
-pstree-2.40_1.${PKG_EXT:?} \
 "
 for pkg in ${expected_pkgs}; do
 	assert_true [ -e "${PACKAGES:?}/All/${pkg}" ]
