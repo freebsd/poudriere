@@ -388,11 +388,11 @@ destroyfs() {
 	local type="$2"
 	local fs
 
-	umountfs ${mnt} 1
+	umountfs "${mnt:?}" 1
 	if [ ${TMPFS_ALL} -eq 1 ]; then
-		if [ -d "${mnt}" ]; then
-			if ! umount -n "${mnt}" 2>/dev/null; then
-				umount -f "${mnt}" 2>/dev/null || :
+		if [ -d "${mnt:?}" ]; then
+			if ! umount -n "${mnt:?}" 2>/dev/null; then
+				umount -f "${mnt:?}" 2>/dev/null || :
 			fi
 			# The directory should be empty but if it is not
 			# then do not be fatal. There is leftover junk
@@ -403,18 +403,18 @@ destroyfs() {
 		if [ -n "${NO_ZFS}" ]; then
 			fs=none
 		else
-			fs=$(zfs_getfs ${mnt})
+			fs=$(zfs_getfs "${mnt:?}")
 		fi
 		if [ -n "${fs}" -a "${fs}" != "none" ]; then
 			zfs destroy -rf ${fs}
-			rmdir ${mnt} || :
+			rmdir "${mnt:?}" || :
 			# Must invalidate the zfs_getfs cache.
-			cache_invalidate _zfs_getfs "${mnt}"
+			cache_invalidate _zfs_getfs "${mnt:?}"
 		else
-			[ -d ${mnt} ] || return 0
+			[ -d "${mnt:?}" ] || return 0
 			rm -rfx "${mnt:?}" 2>/dev/null || :
-			if [ -d "${mnt}" ]; then
-				chflags -R 0 ${mnt}
+			if [ -d "${mnt:?}" ]; then
+				chflags -R 0 "${mnt:?}"
 				rm -rfx "${mnt:?}"
 			fi
 		fi
