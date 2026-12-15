@@ -118,9 +118,9 @@ if ! type gsub 2>/dev/null >&2; then
 gsub() {
 	local _gsub
 
-	_gsub "$@"
+	_gsub "$@" || return
 	case "${4-}" in
-	"") echo "${_gsub}" ;;
+	"") echo "${_gsub?}" ;;
 	esac
 }
 fi

@@ -85,3 +85,18 @@ assert "foo_bar" "${output}" "_gsub_badchars should match line ${LINENO}"
 # special case lead to infinite loop
 assert_ret 0 _gsub "anything" "*" " " output
 assert "#        #" "#${output}#"
+
+# A _gsub that cannot set its result must make gsub fail.
+# The shell fallback ends the shell it runs in with err: run each in a
+# subshell.
+_gsub_readonly_var() {
+	local grv_out=x
+
+	# shellcheck disable=SC2034 # used by name: gsub must fail to set it
+	readonly grv_out
+	gsub "a" "a" "b" grv_out
+}
+( gsub "a" "a" "b" "1 bad" )
+assert_not 0 "$?" "gsub with an invalid var_return"
+( _gsub_readonly_var )
+assert_not 0 "$?" "gsub with a read-only var_return"
