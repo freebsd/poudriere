@@ -3200,8 +3200,8 @@ _cond_mkchan() {
 # the signal. -t gives the time to wait in seconds, decimals ok; no -t: no
 # limit. A reason must match the signal's. The channel is resolved as
 # _cond_mkchan says.
-# Returns: 124 on timeout; the assertion's exit for a signal with another
-#   reason.
+# Returns: 124 on timeout; 1 for a signal with another reason, which is
+#   consumed too, or a failed system call, with a message.
 cond_wait() {
 	local maxtime which reason file ret got_reason flag OPTIND=1
 
@@ -3232,15 +3232,32 @@ cond_wait() {
 		    "${reason:+reason='${reason:?}' }"
 		return "${ret:?}"
 		;;
-	*) err 1 "cond_wait: wait_for_file ret=${ret:?}" ;;
+	*)
+		msg_error "cond_wait: wait_for_file ret=${ret:?} on ${file:?}"
+		return 1
+		;;
 	esac
-	assert_true [ -e "${file:?}" ]
 	read_file got_reason "${file:?}" || got_reason=
-	echo "${which:+${which} }sent signal: ${got_reason}" >&2
-	assert "${reason}" "${got_reason}" "READY FILE reason"
-	assert_true unlink "${file:?}"
+	unlink "${file:?}" || {
+		msg_error "cond_wait: unlink ${file:?}"
+		return 1
+	}
+	msg_debug "cond_wait: ${file:?} sent signal: ${got_reason-}"
+	case "${got_reason-}" in
+	"${reason?}") ;;
+	*)
+		msg_error "cond_wait: ${file:?} signalled" \
+		    "'${got_reason-}', expected '${reason?}'"
+		return 1
+		;;
+	esac
 }
 
+# Signal a channel for cond_wait: write its signal file, holding the reason
+# when given. -f replaces a signal not yet received; without it that is an
+# error, so a signal is not lost. The channel is resolved as _cond_mkchan says.
+# Returns: 1 with a message when a signal is already there and -f is not
+#   given, or the write fails.
 cond_signal() {
 	[ $# -ge 0 ] || eargs cond_signal '[-f]' '[which]' '[reason]'
 	local noclobber flag OPTIND=1
@@ -3263,8 +3280,10 @@ cond_signal() {
 	set)
 		# Likely noclobber failure if this fails.
 		# Using 'noclobber' to make log clearer.
-		assert_true ${noclobber:+noclobber} \
-		    write_atomic "${file:?}" "${reason}"
+		if ${noclobber:+noclobber} \
+		    write_atomic "${file:?}" "${reason:?}"; then
+			return 0
+		fi
 		;;
 	*)
 		local -
@@ -3274,9 +3293,15 @@ cond_signal() {
 			set -C # noclobber
 			;;
 		esac
-		: > "${file:?}" || return
+		# command: a redirection that fails on a special builtin,
+		# such as ":", exits the shell.
+		if command : > "${file:?}"; then
+			return 0
+		fi
 		;;
 	esac
+	msg_error "cond_signal: write ${file:?}"
+	return 1
 }
 
 time_bounded_loop() {

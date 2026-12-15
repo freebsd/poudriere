@@ -117,6 +117,35 @@ test_cond_absolute_channel() {
 	assert_true rm -rf "${dir:?}"
 }
 
+# A signal not yet received is not replaced without -f, with or without a
+# reason; with -f it is. The refusal returns, as the caller may be a shell
+# that cannot end.
+add_test_function test_cond_signal_noclobber
+test_cond_signal_noclobber() {
+	assert_true cond_signal clobber
+	assert_ret 1 expect_error_on_stderr cond_signal clobber
+	assert_ret 1 expect_error_on_stderr cond_signal clobber "second"
+	assert_true cond_signal -f clobber "forced"
+	assert_true cond_wait clobber "forced"
+}
+
+add_test_function test_cond_signal_reason_noclobber
+test_cond_signal_reason_noclobber() {
+	assert_true cond_signal rclobber "first"
+	assert_ret 1 expect_error_on_stderr cond_signal rclobber "second"
+	assert_true cond_wait rclobber "first"
+}
+
+# A signal with another reason than the wait expects is an error, and is
+# consumed, so the next signal is accepted.
+add_test_function test_cond_wait_reason_mismatch
+test_cond_wait_reason_mismatch() {
+	assert_true cond_signal mismatch "sent"
+	assert_ret 1 expect_error_on_stderr cond_wait mismatch "expected"
+	assert_true cond_signal mismatch
+	assert_true cond_wait mismatch
+}
+
 add_test_function test_cond_wait_no_limit
 test_cond_wait_no_limit() {
 	# Without -t the wait goes on past a time that would be a limit.
