@@ -41,6 +41,7 @@ TESTS=\
 	relpath.sh \
 	relpath_common.sh \
 	shash_basic.sh \
+	skip_unless_root.sh \
 	stripansi.sh \
 	test_contexts.sh \
 	test_contexts_expand.sh \

@@ -323,6 +323,21 @@ aecho() {
 	fi >&2
 }
 
+# End the test as skipped, with status 77, saying why, unless it runs as root.
+# Runs in: the test's main shell, as exit ends it.
+skip_unless_root() {
+	[ $# -eq 1 ] || eargs skip_unless_root reason
+	local sur_reason="${1:?}"
+
+	case "$(id -u)" in
+	0) ;;
+	*)
+		echo "SKIP: ${sur_reason:?}" >&2
+		exit 77
+		;;
+	esac
+}
+
 rm() {
 	local arg
 
