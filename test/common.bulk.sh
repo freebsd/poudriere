@@ -1652,6 +1652,28 @@ set_make_conf <<-EOF
 EOF
 fi
 
+# Write the plugin read from stdin, named hook, in this test's own plugin
+# directory, in one write_atomic_cmp: every test's bulk runs every plugin, so a
+# plugin written in several writes could run half written.  The plugin stays
+# after the test: removing it could race a hook run by another test.
+# Expects: the test's MASTERNAME; a body that acts only on this test's builds,
+#   such as by a case on MASTERNAME and the event; hook, a file name, such as
+#   builder.sh.
+set_hook_plugin() {
+	[ $# -eq 1 ] || eargs set_hook_plugin hook '< body'
+	local shp_hook="${1:?}"
+	local shp_dir shp_plugin
+
+	shp_dir="${POUDRIERE_ETC:?}/poudriere.d/hooks/plugins/${MASTERNAME:?}"
+	mkdir -p "${shp_dir:?}" ||
+	    err 99 "set_hook_plugin: mkdir ${shp_dir:?}"
+	shp_plugin="${shp_dir:?}/${shp_hook:?}"
+	msg "Updating ${shp_plugin:?}" >&2
+	write_atomic_cmp "${shp_plugin:?}" ||
+	    err 99 "set_hook_plugin: ${shp_plugin:?}"
+	showfile "${shp_plugin:?}"
+}
+
 do_logclean() {
 	local ret
 

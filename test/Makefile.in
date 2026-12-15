@@ -621,6 +621,7 @@ JAIL_TESTS = \
 	bulk-ignore-listed.sh \
 	bulk-ignore-one-dep-but-not-other.sh \
 	bulk-jail-stop-unmounts.sh \
+	set_hook_plugin.sh \
 	bulk-listed-flavor-all-skip-to-double-ignore.sh \
 	bulk-listed-flavor-double-skip.sh \
 	bulk-no-overlay-specific.sh \
@@ -2487,6 +2488,13 @@ bulk-ignore-one-dep-but-not-other.sh.log: bulk-ignore-one-dep-but-not-other.sh
 bulk-jail-stop-unmounts.sh.log: bulk-jail-stop-unmounts.sh
 	@p='bulk-jail-stop-unmounts.sh'; \
 	b='bulk-jail-stop-unmounts.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+set_hook_plugin.sh.log: set_hook_plugin.sh
+	@p='set_hook_plugin.sh'; \
+	b='set_hook_plugin.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

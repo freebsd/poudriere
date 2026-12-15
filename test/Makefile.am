@@ -255,6 +255,7 @@ JAIL_TESTS= \
 	bulk-ignore-listed.sh \
 	bulk-ignore-one-dep-but-not-other.sh \
 	bulk-jail-stop-unmounts.sh \
+	set_hook_plugin.sh \
 	bulk-listed-flavor-all-skip-to-double-ignore.sh \
 	bulk-listed-flavor-double-skip.sh \
 	bulk-no-overlay-specific.sh \
