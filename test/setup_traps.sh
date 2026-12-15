@@ -130,62 +130,79 @@ test_return_in_exit_handler() {
 	EOF
 }
 
-# Should show handler got $?=143 but then exit 41
-add_test_function test_exit_handler_sets_code
-test_exit_handler_sets_code() {
+# The status of a job just sent a signal, before it is reaped. Waits up to 7
+# seconds for it to exit, and returns what it has then if it has not.
+job_status_after_exit() {
+	[ "$#" -eq 2 ] || eargs job_status_after_exit '%job' status_var_return
+	local jsae_job="${1:?}"
+	local jsae_status_var_return="${2:?}"
+	local jsae_ret=0
+	local jsae_status
+
+	pwait_jobs -t 7 "${jsae_job:?}" || jsae_ret=$?
+	# pwait can return before the shell has seen the job exit.
+	while :; do
+		assert_true get_job_status "${jsae_job:?}" jsae_status
+		case "${jsae_status:?}.${jsae_ret:?}" in
+		Running.0) sleep 0.01 ;;
+		*) break ;;
+		esac
+	done
+	setvar "${jsae_status_var_return:?}" "${jsae_status:?}"
+}
+
+# A handler ends with a status after SIGTERM: it saw 143, and the job ends as
+# $3 says before it is reaped, with that status.
+# $1: the status the handler ends with
+# $2: how the handler ends, "exit" or "return"
+# $3: the job status expected, "Done(<status>)" or "Terminated"
+assert_handler_status_exits() {
+	[ "$#" -eq 3 ] || eargs assert_handler_status_exits status how want_status
+	local status="${1:?}"
+	local how="${2:?}"
+	local want_status="${3:?}"
+	local got_status
+
 	worker_cleanup() {
 		local ret=$?
-		echo "in here $ret" >&2
-		echo "${ret}" > "${EXIT_FILE}"
-		exit 41
+
+		echo "${ret:?}" > "${EXIT_FILE:?}"
+		"${how:?}" "${status:?}"
 	}
 	worker() {
-		local tmp
-
-		echo "I AM $(getpid)" >&2
 		setup_traps worker_cleanup
 		assert_true cond_signal child
-		unset tmp
-		while time_bounded_loop tmp 10; do
+		while :; do
 			sleep 0.01
 		done
 	}
 	assert_true spawn_job worker
-	assert_not '' "${spawn_jobid}"
-	assert_true cond_timedwait 5 child
-	assert_ret 41 kill_job 7 "%${spawn_jobid}"
-	assert_file - "${EXIT_FILE}" <<-EOF
+	assert_true cond_timedwait 0 child
+	assert_ret 0 kill "%${spawn_jobid:?}"
+	job_status_after_exit "%${spawn_jobid:?}" got_status
+	assert "${want_status:?}" "${got_status:?}"
+	assert_ret "${status:?}" kill_job 3 "%${spawn_jobid:?}"
+	assert_file - "${EXIT_FILE:?}" <<-EOF
 	143
 	EOF
 }
 
 # Should show handler got $?=143 but then exit 41
+add_test_function test_exit_handler_sets_code
+test_exit_handler_sets_code() {
+	assert_handler_status_exits 41 exit "Done(41)"
+}
+
+# Should show handler got $?=143 but then exit 41
 add_test_function test_exit_handler_sets_code_with_return
 test_exit_handler_sets_code_with_return() {
-	worker_cleanup() {
-		local ret=$?
-		echo "in here $ret" >&2
-		echo "${ret}" > "${EXIT_FILE}"
-		return 41
-	}
-	worker() {
-		local tmp
+	assert_handler_status_exits 41 return "Done(41)"
+}
 
-		echo "I AM $(getpid)" >&2
-		setup_traps worker_cleanup
-		assert_true cond_signal child
-		unset tmp
-		while time_bounded_loop tmp 10; do
-			sleep 0.01
-		done
-	}
-	assert_true spawn_job worker
-	assert_not '' "${spawn_jobid}"
-	assert_true cond_timedwait 5 child
-	assert_ret 41 kill_job 7 "%${spawn_jobid}"
-	assert_file - "${EXIT_FILE}" <<-EOF
-	143
-	EOF
+# The status a handler leaves with is the signal's own, so it is raised.
+add_test_function test_handler_status_is_the_signal
+test_handler_status_is_the_signal() {
+	assert_handler_status_exits 143 return "Terminated"
 }
 
 # 145 is 128 + SIGSTOP: raising it stopped the process before it could exit.
