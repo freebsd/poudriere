@@ -145,13 +145,13 @@ _do_clone() {
 }
 
 do_clone() {
-	[ $# -ge 2 ] || eargs do_clone [-r] [-x | -X cpignore ] src dst
+	[ $# -ge 2 ] || eargs do_clone '[-r]' '[-x | -X cpignore ]' src dst
 
 	_do_clone "-o" "$@"
 }
 
 do_clone_del() {
-	[ $# -ge 2 ] || eargs do_clone_del [-r] [-x | -X cpignore ] src dst
+	[ $# -ge 2 ] || eargs do_clone_del '[-r]' '[-x | -X cpignore ]' src dst
 
 	# We used to do -f here to _force_ overwriting destination files,
 	# but -V was intended to check before writing.
