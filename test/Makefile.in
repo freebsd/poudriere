@@ -490,7 +490,7 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	builtins.sh builtins-cp.sh builtins-cut.sh builtins-mv.sh \
 	builtins-paste.sh builtins-rm.sh builtins-sed.sh \
 	builtins-tr.sh builtins-wc.sh cache.sh cache_pipe.sh \
-	calculate_duration.sh clonefs_status.sh count_lines.sh \
+	calculate_duration.sh cond.sh clonefs_status.sh count_lines.sh \
 	createfs.sh critical_section_inherit.sh \
 	critical_section_retry.sh critical_section_retry_cmdsubst.sh \
 	display.sh dirname.sh dirempty.sh dirempty_unreadable.sh \
@@ -989,6 +989,13 @@ cache_pipe.sh.log: cache_pipe.sh
 calculate_duration.sh.log: calculate_duration.sh
 	@p='calculate_duration.sh'; \
 	b='calculate_duration.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+cond.sh.log: cond.sh
+	@p='cond.sh'; \
+	b='cond.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

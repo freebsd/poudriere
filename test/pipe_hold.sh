@@ -28,10 +28,10 @@ reader() {
 	assert_true kill -0 "%${reader_job}"
 	echo "Blah1" > "${FIFO}"
 	assert 0 "$?"
-	assert_true cond_timedwait 5 setup
+	assert_true cond_wait setup
 	# Having closed the pipe the child will die.
 	assert_true _wait "%${reader_job}"
-	assert_true cond_timedwait 5 readline
+	assert_true cond_wait readline
 	assert_file - "${OUTPUT}" <<-EOF
 	Blah1
 	EOF
@@ -53,11 +53,11 @@ reader() {
 	assert "Running" "${status}"
 	echo "Blah1" > "${FIFO}"
 	assert 0 "$?"
-	assert_true cond_timedwait 5 setup
+	assert_true cond_wait setup
 	assert_true kill -0 "%${reader_job}"
 	assert_true get_job_status "%${reader_job}" status
 	assert "Running" "${status}"
-	assert_true cond_timedwait 5 readline
+	assert_true cond_wait readline
 	assert_true cp -f "${OUTPUT}" "${OUTPUT}.copy"
 	assert_file - "${OUTPUT}.copy" <<-EOF
 	Blah1
@@ -67,7 +67,7 @@ reader() {
 	assert_true kill -0 "%${reader_job}"
 	assert_true get_job_status "%${reader_job}" status
 	assert "Running" "${status}"
-	assert_true cond_timedwait 5 readline
+	assert_true cond_wait readline
 	assert_file - "${OUTPUT}" <<-EOF
 	Blah1
 	Blah2

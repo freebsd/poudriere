@@ -30,7 +30,7 @@ test_dirwatch_basic_file_added() {
 	TMP=$(mktemp -dt dirwatch) || exit 1
 	:> "${TMP}/a"
 	add_file() {
-		assert_true cond_timedwait 5
+		assert_true cond_wait
 		sleep 2
 		:> "${TMP}/b"
 		# just wait to make 143 exit simpler to expect
@@ -56,7 +56,7 @@ test_dirwatch_basic_file_added_race() {
 			# try to create a file as dirwatch is starting up
 			# but don't create one until it deletes the one
 			# we add
-			assert_true cond_timedwait 5
+			assert_true cond_wait
 			:> "${TMP}/${n}"
 			assert_true sleep "0.$(randint 1)$(randint 3)"
 			n="$((n + 1))"
@@ -103,7 +103,7 @@ test_dirwatch_basic_file_added_race_nflag() {
 			# try to create a file as dirwatch is starting up
 			# but don't create one until it deletes the one
 			# we add
-			assert_true cond_timedwait 5
+			assert_true cond_wait
 			:> "${TMP}/${n}"
 			assert_true sleep "0.$(randint 1)$(randint 3)"
 			n="$((n + 1))"

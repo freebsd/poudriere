@@ -38,6 +38,7 @@ TESTS=\
 	cache.sh \
 	cache_pipe.sh \
 	calculate_duration.sh \
+	cond.sh \
 	clonefs_status.sh \
 	count_lines.sh \
 	createfs.sh \

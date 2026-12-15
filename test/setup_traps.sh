@@ -28,7 +28,7 @@ test_basic_sigterm() {
 	}
 	assert_true spawn_job worker
 	assert_not '' "${spawn_jobid}"
-	assert_true cond_timedwait 5 child
+	assert_true cond_wait child
 	assert_ret 143 kill_job 5 "%${spawn_jobid}"
 	assert_file - "${EXIT_FILE}" <<-EOF
 	143
@@ -52,7 +52,7 @@ test_set_e() {
 	}
 	assert_true spawn_job worker
 	assert_not '' "${spawn_jobid}"
-	assert_true cond_timedwait 5 child
+	assert_true cond_wait child
 	assert_ret 1 kill_job 2 "%${spawn_jobid}"
 	assert_file - "${EXIT_FILE}" <<-EOF
 	1
@@ -75,7 +75,7 @@ test_exit() {
 	}
 	assert_true spawn_job worker
 	assert_not '' "${spawn_jobid}"
-	assert_true cond_timedwait 5 child
+	assert_true cond_wait child
 	assert_ret 42 kill_job 2 "%${spawn_jobid}"
 	assert_file - "${EXIT_FILE}" <<-EOF
 	42
@@ -99,7 +99,7 @@ test_exit_in_exit_handler() {
 	}
 	assert_true spawn_job worker
 	assert_not '' "${spawn_jobid}"
-	assert_true cond_timedwait 5 child
+	assert_true cond_wait child
 	assert_ret 41 kill_job 2 "%${spawn_jobid}"
 	assert_file - "${EXIT_FILE}" <<-EOF
 	42
@@ -123,7 +123,7 @@ test_return_in_exit_handler() {
 	}
 	assert_true spawn_job worker
 	assert_not '' "${spawn_jobid}"
-	assert_true cond_timedwait 5 child
+	assert_true cond_wait child
 	assert_ret 41 kill_job 2 "%${spawn_jobid}"
 	assert_file - "${EXIT_FILE}" <<-EOF
 	42
@@ -177,7 +177,7 @@ assert_handler_status_exits() {
 		done
 	}
 	assert_true spawn_job worker
-	assert_true cond_timedwait 0 child
+	assert_true cond_wait child
 	assert_ret 0 kill "%${spawn_jobid:?}"
 	job_status_after_exit "%${spawn_jobid:?}" got_status
 	assert "${want_status:?}" "${got_status:?}"
@@ -236,7 +236,7 @@ test_no_sigpipe_in_handler() {
 		echo "in here $ret" >&2 || pipe_ret=$?
 		assert 2 "${pipe_ret}" "stderr should cause write error" 2>&4
 		echo "${ret}" > "${EXIT_FILE}"
-		assert_true cond_timedwait 5 parent 2>&4
+		assert_true cond_wait parent 2>&4
 		assert_true cond_signal child "exiting" 2>&4
 	}
 	worker() {
@@ -253,7 +253,7 @@ test_no_sigpipe_in_handler() {
 		# The process will only SIGPIPE in worker_cleanup()
 		{
 			assert_true cond_signal child "piped stderr"
-			assert_true cond_timedwait 5 parent
+			assert_true cond_wait parent
 			set -x
 			assert_true cond_signal child "worker end"
 			echo "leaving set -x block" >&2
@@ -274,21 +274,21 @@ test_no_sigpipe_in_handler() {
 	assert_true spawn_job stderr_reader
 	stderr_jobid="${spawn_jobid}"
 	assert_not '' "${stderr_jobid}"
-	assert_true cond_timedwait 5 stderr_reader
+	assert_true cond_wait stderr_reader
 	exec 4>&2
 	assert_true spawn_job worker
 	writer_jobid="${spawn_jobid}"
 	assert_not '' "${writer_jobid}"
-	assert_true cond_timedwait 5 child "piped stderr"
-	assert_true cond_timedwait 5 stderr_reader
+	assert_true cond_wait child "piped stderr"
+	assert_true cond_wait stderr_reader
 	# Nuke stderr reader
 	assert_ret 0 timed_wait_and_kill_job 5 "%${stderr_jobid}"
 	# This serializes some of the test to ensure proper setup of set -x
 	# for the SIGPIPE test.
 	assert_true cond_signal parent
-	assert_true cond_timedwait 5 child "worker end"
+	assert_true cond_wait child "worker end"
 	assert_true cond_signal parent
-	assert_true cond_timedwait 5 child "exiting"
+	assert_true cond_wait child "exiting"
 	# No SIGPIPE should come through from exit handler
 	assert_ret 0 kill_job 2 "%${writer_jobid}"
 	exec 4>&-

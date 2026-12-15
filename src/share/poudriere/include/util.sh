@@ -3115,11 +3115,25 @@ wait_for_file() {
 	done
 }
 
-cond_timedwait() {
-	local maxtime="${1:?}"
-	local which="${2-}"
-	local reason="${3-}"
-	local file dir ret got_reason
+# Wait for another process to signal a channel with cond_signal, and consume
+# the signal. -t gives the time to wait in seconds, decimals ok; no -t: no
+# limit. A reason must match the signal's.
+# Returns: 124 on timeout; the assertion's exit for a signal with another
+#   reason.
+cond_wait() {
+	local maxtime which reason file dir ret got_reason flag OPTIND=1
+
+	maxtime=
+	while getopts "t:" flag; do
+		case "${flag:?}" in
+		t) maxtime="${OPTARG:?}" ;;
+		*) err "${EX_USAGE:-64}" "cond_wait: Invalid flag" ;;
+		esac
+	done
+	shift $((OPTIND-1))
+	[ $# -le 2 ] || eargs cond_wait '[-t timeout]' '[which]' '[reason]'
+	which="${1-}"
+	reason="${2-}"
 
 	assert "${POUDRIERE_TMPDIR:?}" "${PWD}"
 	dir="${READY_FILE:?}${which:+.${which}}"
@@ -3128,21 +3142,18 @@ cond_timedwait() {
 	ret=0
 	# dirwatch may return when the .tmpfile is written before
 	# renamed to the actual file; wait_for_file looks again.
-	case "${maxtime:?}" in
-	0) unset maxtime ;;
-	esac
 	wait_for_file ${maxtime:+-t "${maxtime:?}"} "${file:?}" || ret="$?"
 	case "${ret:?}" in
 	0) ;;
 	124)
 		# shellcheck disable=SC2016 # literal quotes in the message
-		msg_error "cond_timedwait: Timeout waiting for" \
+		msg_error "cond_wait: Timeout waiting for" \
 		    "signal" \
 		    "${which:+which='${which:?}' }" \
 		    "${reason:+reason='${reason:?}' }"
 		return "${ret:?}"
 		;;
-	*) err 1 "cond_timedwait: wait_for_file ret=${ret:?}" ;;
+	*) err 1 "cond_wait: wait_for_file ret=${ret:?}" ;;
 	esac
 	assert_true [ -e "${file:?}" ]
 	read_file got_reason "${file:?}" || got_reason=

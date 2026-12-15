@@ -127,7 +127,7 @@ test_gsub_all_signal() {
 	}
 	assert_true spawn_job _gsub_all_signaled
 	assert_not '' "${spawn_job?}"
-	assert_true cond_timedwait 0 gsub_all_trapped
+	assert_true cond_wait gsub_all_trapped
 	assert_true kill -TERM "${spawn_pid:?}"
 	assert_ret 3 timed_wait_and_kill_job 5 "${spawn_job?}"
 }
