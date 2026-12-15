@@ -36,7 +36,7 @@ AC_SUBST([AM_CFLAGS])
 
 LT_INIT
 
-AC_CHECK_FUNCS([copy_file_range funlinkat strftime_l strchrnul utimensat])
+AC_CHECK_FUNCS([copy_file_range funlinkat inotify_add_watch_at strftime_l strchrnul utimensat])
 
 AC_CHECK_HEADERS_ONCE([sys/types.h])
 AC_CHECK_HEADERS_ONCE([sys/stat.h])

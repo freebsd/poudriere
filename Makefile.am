@@ -167,6 +167,7 @@ pkglibexec_PROGRAMS= \
 		     setsid \
 		     timeout \
 		     timestamp \
+		     wait_for_file \
 		     write_atomic \
 		     @BUILD_SH@
 EXTRA_PROGRAMS= \
@@ -206,6 +207,8 @@ timeout_SOURCES=	external/freebsd/bin/timeout/timeout.c
 timestamp_SOURCES=	src/libexec/poudriere/timestamp/timestamp.c
 timestamp_CFLAGS=	$(AM_CFLAGS) $(SAN_CFLAGS)
 timestamp_LDADD=	-lpthread
+wait_for_file_SOURCES=	src/libexec/poudriere/wait_for_file/wait_for_file.c
+wait_for_file_CFLAGS=	$(AM_CFLAGS) $(SAN_CFLAGS)
 write_atomic_SOURCES=	\
 			src/libexec/poudriere/write_atomic/mktemp.c \
 			src/libexec/poudriere/write_atomic/write_atomic.c
@@ -256,6 +259,7 @@ sh_SOURCES+=		$(pwait_SOURCES)
 sh_SOURCES+=		external/freebsd/bin/realpath/realpath.c
 sh_SOURCES+=		$(rename_SOURCES)
 sh_SOURCES+=		$(rm_SOURCES)
+sh_SOURCES+=		$(wait_for_file_SOURCES)
 sh_SOURCES+=		external/freebsd/bin/rmdir/rmdir.c
 sh_SOURCES+=		src/poudriere-sh/setproctitle.c
 sh_SOURCES+=		external/freebsd/bin/sleep/sleep.c

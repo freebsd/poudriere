@@ -100,8 +100,8 @@ pkglibexec_PROGRAMS = clock$(EXEEXT) cpdup$(EXEEXT) dirempty$(EXEEXT) \
 	dirwatch$(EXEEXT) getpid$(EXEEXT) locked_mkdir$(EXEEXT) \
 	lockf$(EXEEXT) nc$(EXEEXT) poudriered$(EXEEXT) ptsort$(EXEEXT) \
 	pwait$(EXEEXT) rename$(EXEEXT) @USE_RM@ setsid$(EXEEXT) \
-	timeout$(EXEEXT) timestamp$(EXEEXT) write_atomic$(EXEEXT) \
-	@BUILD_SH@ $(am__empty)
+	timeout$(EXEEXT) timestamp$(EXEEXT) wait_for_file$(EXEEXT) \
+	write_atomic$(EXEEXT) @BUILD_SH@
 EXTRA_PROGRAMS = rm$(EXEEXT) sh$(EXEEXT)
 subdir = .
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
@@ -230,7 +230,8 @@ am__objects_4 =  \
 am__objects_5 = external/freebsd/bin/pwait/sh-pwait.$(OBJEXT)
 am__objects_6 = src/libexec/poudriere/rename/sh-rename.$(OBJEXT)
 am__objects_7 = external/freebsd/bin/rm/sh-rm.$(OBJEXT)
-am__objects_8 =  \
+am__objects_8 = src/libexec/poudriere/wait_for_file/sh-wait_for_file.$(OBJEXT)
+am__objects_9 =  \
 	src/libexec/poudriere/write_atomic/sh-mktemp.$(OBJEXT) \
 	src/libexec/poudriere/write_atomic/sh-write_atomic.$(OBJEXT)
 am_sh_OBJECTS = external/sh/sh-alias.$(OBJEXT) \
@@ -269,14 +270,14 @@ am_sh_OBJECTS = external/sh/sh-alias.$(OBJEXT) \
 	external/freebsd/usr.bin/mktemp/sh-mktemp.$(OBJEXT) \
 	$(am__objects_5) \
 	external/freebsd/bin/realpath/sh-realpath.$(OBJEXT) \
-	$(am__objects_6) $(am__objects_7) \
+	$(am__objects_6) $(am__objects_7) $(am__objects_8) \
 	external/freebsd/bin/rmdir/sh-rmdir.$(OBJEXT) \
 	src/poudriere-sh/sh-setproctitle.$(OBJEXT) \
 	external/freebsd/bin/sleep/sh-sleep.$(OBJEXT) \
 	external/freebsd/usr.bin/stat/sh-stat.$(OBJEXT) \
 	external/freebsd/usr.bin/touch/sh-touch.$(OBJEXT) \
 	src/poudriere-sh/sh-unlink.$(OBJEXT) \
-	external/freebsd/usr.bin/wc/sh-wc.$(OBJEXT) $(am__objects_8) \
+	external/freebsd/usr.bin/wc/sh-wc.$(OBJEXT) $(am__objects_9) \
 	src/poudriere-sh/sh-builtins.$(OBJEXT)
 sh_OBJECTS = $(am_sh_OBJECTS)
 sh_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
@@ -290,6 +291,12 @@ am_timestamp_OBJECTS =  \
 timestamp_OBJECTS = $(am_timestamp_OBJECTS)
 timestamp_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(timestamp_CFLAGS) \
+	$(CFLAGS) $(AM_LDFLAGS) $(LDFLAGS) -o $@
+am_wait_for_file_OBJECTS = src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.$(OBJEXT)
+wait_for_file_OBJECTS = $(am_wait_for_file_OBJECTS)
+wait_for_file_LDADD = $(LDADD)
+wait_for_file_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
+	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(wait_for_file_CFLAGS) \
 	$(CFLAGS) $(AM_LDFLAGS) $(LDFLAGS) -o $@
 am_write_atomic_OBJECTS = src/libexec/poudriere/write_atomic/write_atomic-mktemp.$(OBJEXT) \
 	src/libexec/poudriere/write_atomic/write_atomic-write_atomic.$(OBJEXT)
@@ -426,6 +433,8 @@ am__depfiles_remade = external/cpdup/src/$(DEPDIR)/cpdup-cpdup.Po \
 	src/libexec/poudriere/rename/$(DEPDIR)/rename.Po \
 	src/libexec/poudriere/rename/$(DEPDIR)/sh-rename.Po \
 	src/libexec/poudriere/timestamp/$(DEPDIR)/timestamp-timestamp.Po \
+	src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Po \
+	src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Po \
 	src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-mktemp.Po \
 	src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-write_atomic.Po \
 	src/libexec/poudriere/write_atomic/$(DEPDIR)/write_atomic-mktemp.Po \
@@ -467,7 +476,7 @@ SOURCES = $(libptsort_la_SOURCES) $(libucl_la_SOURCES) \
 	$(poudriered_SOURCES) $(ptsort_SOURCES) $(pwait_SOURCES) \
 	$(rename_SOURCES) $(rm_SOURCES) $(setsid_SOURCES) \
 	$(sh_SOURCES) $(timeout_SOURCES) $(timestamp_SOURCES) \
-	$(write_atomic_SOURCES)
+	$(wait_for_file_SOURCES) $(write_atomic_SOURCES)
 DIST_SOURCES = $(libptsort_la_SOURCES) $(libucl_la_SOURCES) \
 	$(clock_SOURCES) $(cpdup_SOURCES) $(dirempty_SOURCES) \
 	$(dirwatch_SOURCES) $(external_sh_mknodes_SOURCES) \
@@ -476,7 +485,7 @@ DIST_SOURCES = $(libptsort_la_SOURCES) $(libucl_la_SOURCES) \
 	$(poudriered_SOURCES) $(ptsort_SOURCES) $(pwait_SOURCES) \
 	$(rename_SOURCES) $(rm_SOURCES) $(setsid_SOURCES) \
 	$(sh_SOURCES) $(timeout_SOURCES) $(timestamp_SOURCES) \
-	$(write_atomic_SOURCES)
+	$(wait_for_file_SOURCES) $(write_atomic_SOURCES)
 RECURSIVE_TARGETS = all-recursive check-recursive cscopelist-recursive \
 	ctags-recursive dvi-recursive html-recursive info-recursive \
 	install-data-recursive install-dvi-recursive \
@@ -904,6 +913,8 @@ timeout_SOURCES = external/freebsd/bin/timeout/timeout.c
 timestamp_SOURCES = src/libexec/poudriere/timestamp/timestamp.c
 timestamp_CFLAGS = $(AM_CFLAGS) $(SAN_CFLAGS)
 timestamp_LDADD = -lpthread
+wait_for_file_SOURCES = src/libexec/poudriere/wait_for_file/wait_for_file.c
+wait_for_file_CFLAGS = $(AM_CFLAGS) $(SAN_CFLAGS)
 write_atomic_SOURCES = \
 			src/libexec/poudriere/write_atomic/mktemp.c \
 			src/libexec/poudriere/write_atomic/write_atomic.c
@@ -955,7 +966,8 @@ sh_SOURCES = external/sh/alias.c external/sh/alias.h \
 	external/freebsd/usr.bin/mkfifo/mkfifo.c \
 	external/freebsd/usr.bin/mktemp/mktemp.c $(pwait_SOURCES) \
 	external/freebsd/bin/realpath/realpath.c $(rename_SOURCES) \
-	$(rm_SOURCES) external/freebsd/bin/rmdir/rmdir.c \
+	$(rm_SOURCES) $(wait_for_file_SOURCES) \
+	external/freebsd/bin/rmdir/rmdir.c \
 	src/poudriere-sh/setproctitle.c \
 	external/freebsd/bin/sleep/sleep.c \
 	external/freebsd/usr.bin/stat/stat.c \
@@ -1557,6 +1569,15 @@ src/libexec/poudriere/rename/sh-rename.$(OBJEXT):  \
 external/freebsd/bin/rm/sh-rm.$(OBJEXT):  \
 	external/freebsd/bin/rm/$(am__dirstamp) \
 	external/freebsd/bin/rm/$(DEPDIR)/$(am__dirstamp)
+src/libexec/poudriere/wait_for_file/$(am__dirstamp):
+	@$(MKDIR_P) src/libexec/poudriere/wait_for_file
+	@: >>src/libexec/poudriere/wait_for_file/$(am__dirstamp)
+src/libexec/poudriere/wait_for_file/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) src/libexec/poudriere/wait_for_file/$(DEPDIR)
+	@: >>src/libexec/poudriere/wait_for_file/$(DEPDIR)/$(am__dirstamp)
+src/libexec/poudriere/wait_for_file/sh-wait_for_file.$(OBJEXT):  \
+	src/libexec/poudriere/wait_for_file/$(am__dirstamp) \
+	src/libexec/poudriere/wait_for_file/$(DEPDIR)/$(am__dirstamp)
 external/freebsd/bin/rmdir/$(am__dirstamp):
 	@$(MKDIR_P) external/freebsd/bin/rmdir
 	@: >>external/freebsd/bin/rmdir/$(am__dirstamp)
@@ -1653,6 +1674,13 @@ src/libexec/poudriere/timestamp/timestamp-timestamp.$(OBJEXT):  \
 timestamp$(EXEEXT): $(timestamp_OBJECTS) $(timestamp_DEPENDENCIES) $(EXTRA_timestamp_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f timestamp$(EXEEXT)
 	$(AM_JOBSERVER)$(AM_V_CCLD)$(timestamp_LINK) $(timestamp_OBJECTS) $(timestamp_LDADD) $(LIBS)
+src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.$(OBJEXT):  \
+	src/libexec/poudriere/wait_for_file/$(am__dirstamp) \
+	src/libexec/poudriere/wait_for_file/$(DEPDIR)/$(am__dirstamp)
+
+wait_for_file$(EXEEXT): $(wait_for_file_OBJECTS) $(wait_for_file_DEPENDENCIES) $(EXTRA_wait_for_file_DEPENDENCIES) 
+	$(AM_JOBSERVER)@rm -f wait_for_file$(EXEEXT)
+	$(AM_JOBSERVER)$(AM_V_CCLD)$(wait_for_file_LINK) $(wait_for_file_OBJECTS) $(wait_for_file_LDADD) $(LIBS)
 src/libexec/poudriere/write_atomic/write_atomic-mktemp.$(OBJEXT):  \
 	src/libexec/poudriere/write_atomic/$(am__dirstamp) \
 	src/libexec/poudriere/write_atomic/$(DEPDIR)/$(am__dirstamp)
@@ -1768,6 +1796,7 @@ mostlyclean-compile:
 	-rm -f src/libexec/poudriere/nc/*.$(OBJEXT)
 	-rm -f src/libexec/poudriere/rename/*.$(OBJEXT)
 	-rm -f src/libexec/poudriere/timestamp/*.$(OBJEXT)
+	-rm -f src/libexec/poudriere/wait_for_file/*.$(OBJEXT)
 	-rm -f src/libexec/poudriere/write_atomic/*.$(OBJEXT)
 	-rm -f src/poudriere-sh/*.$(OBJEXT)
 	-rm -f src/poudriered/*.$(OBJEXT)
@@ -1855,6 +1884,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/rename/$(DEPDIR)/rename.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/rename/$(DEPDIR)/sh-rename.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/timestamp/$(DEPDIR)/timestamp-timestamp.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-mktemp.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-write_atomic.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/libexec/poudriere/write_atomic/$(DEPDIR)/write_atomic-mktemp.Po@am__quote@ # am--include-marker
@@ -2774,6 +2805,20 @@ external/freebsd/bin/rm/sh-rm.obj: external/freebsd/bin/rm/rm.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -c -o external/freebsd/bin/rm/sh-rm.obj `if test -f 'external/freebsd/bin/rm/rm.c'; then $(CYGPATH_W) 'external/freebsd/bin/rm/rm.c'; else $(CYGPATH_W) '$(srcdir)/external/freebsd/bin/rm/rm.c'; fi`
 
+src/libexec/poudriere/wait_for_file/sh-wait_for_file.o: src/libexec/poudriere/wait_for_file/wait_for_file.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -MT src/libexec/poudriere/wait_for_file/sh-wait_for_file.o -MD -MP -MF src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Tpo -c -o src/libexec/poudriere/wait_for_file/sh-wait_for_file.o `test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c' || echo '$(srcdir)/'`src/libexec/poudriere/wait_for_file/wait_for_file.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Tpo src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/libexec/poudriere/wait_for_file/wait_for_file.c' object='src/libexec/poudriere/wait_for_file/sh-wait_for_file.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -c -o src/libexec/poudriere/wait_for_file/sh-wait_for_file.o `test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c' || echo '$(srcdir)/'`src/libexec/poudriere/wait_for_file/wait_for_file.c
+
+src/libexec/poudriere/wait_for_file/sh-wait_for_file.obj: src/libexec/poudriere/wait_for_file/wait_for_file.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -MT src/libexec/poudriere/wait_for_file/sh-wait_for_file.obj -MD -MP -MF src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Tpo -c -o src/libexec/poudriere/wait_for_file/sh-wait_for_file.obj `if test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; then $(CYGPATH_W) 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; else $(CYGPATH_W) '$(srcdir)/src/libexec/poudriere/wait_for_file/wait_for_file.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Tpo src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/libexec/poudriere/wait_for_file/wait_for_file.c' object='src/libexec/poudriere/wait_for_file/sh-wait_for_file.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -c -o src/libexec/poudriere/wait_for_file/sh-wait_for_file.obj `if test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; then $(CYGPATH_W) 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; else $(CYGPATH_W) '$(srcdir)/src/libexec/poudriere/wait_for_file/wait_for_file.c'; fi`
+
 external/freebsd/bin/rmdir/sh-rmdir.o: external/freebsd/bin/rmdir/rmdir.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -MT external/freebsd/bin/rmdir/sh-rmdir.o -MD -MP -MF external/freebsd/bin/rmdir/$(DEPDIR)/sh-rmdir.Tpo -c -o external/freebsd/bin/rmdir/sh-rmdir.o `test -f 'external/freebsd/bin/rmdir/rmdir.c' || echo '$(srcdir)/'`external/freebsd/bin/rmdir/rmdir.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) external/freebsd/bin/rmdir/$(DEPDIR)/sh-rmdir.Tpo external/freebsd/bin/rmdir/$(DEPDIR)/sh-rmdir.Po
@@ -2927,6 +2972,20 @@ src/libexec/poudriere/timestamp/timestamp-timestamp.obj: src/libexec/poudriere/t
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/libexec/poudriere/timestamp/timestamp.c' object='src/libexec/poudriere/timestamp/timestamp-timestamp.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(timestamp_CFLAGS) $(CFLAGS) -c -o src/libexec/poudriere/timestamp/timestamp-timestamp.obj `if test -f 'src/libexec/poudriere/timestamp/timestamp.c'; then $(CYGPATH_W) 'src/libexec/poudriere/timestamp/timestamp.c'; else $(CYGPATH_W) '$(srcdir)/src/libexec/poudriere/timestamp/timestamp.c'; fi`
+
+src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.o: src/libexec/poudriere/wait_for_file/wait_for_file.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(wait_for_file_CFLAGS) $(CFLAGS) -MT src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.o -MD -MP -MF src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Tpo -c -o src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.o `test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c' || echo '$(srcdir)/'`src/libexec/poudriere/wait_for_file/wait_for_file.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Tpo src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/libexec/poudriere/wait_for_file/wait_for_file.c' object='src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(wait_for_file_CFLAGS) $(CFLAGS) -c -o src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.o `test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c' || echo '$(srcdir)/'`src/libexec/poudriere/wait_for_file/wait_for_file.c
+
+src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.obj: src/libexec/poudriere/wait_for_file/wait_for_file.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(wait_for_file_CFLAGS) $(CFLAGS) -MT src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.obj -MD -MP -MF src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Tpo -c -o src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.obj `if test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; then $(CYGPATH_W) 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; else $(CYGPATH_W) '$(srcdir)/src/libexec/poudriere/wait_for_file/wait_for_file.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Tpo src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/libexec/poudriere/wait_for_file/wait_for_file.c' object='src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(wait_for_file_CFLAGS) $(CFLAGS) -c -o src/libexec/poudriere/wait_for_file/wait_for_file-wait_for_file.obj `if test -f 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; then $(CYGPATH_W) 'src/libexec/poudriere/wait_for_file/wait_for_file.c'; else $(CYGPATH_W) '$(srcdir)/src/libexec/poudriere/wait_for_file/wait_for_file.c'; fi`
 
 src/libexec/poudriere/write_atomic/write_atomic-mktemp.o: src/libexec/poudriere/write_atomic/mktemp.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(write_atomic_CFLAGS) $(CFLAGS) -MT src/libexec/poudriere/write_atomic/write_atomic-mktemp.o -MD -MP -MF src/libexec/poudriere/write_atomic/$(DEPDIR)/write_atomic-mktemp.Tpo -c -o src/libexec/poudriere/write_atomic/write_atomic-mktemp.o `test -f 'src/libexec/poudriere/write_atomic/mktemp.c' || echo '$(srcdir)/'`src/libexec/poudriere/write_atomic/mktemp.c
@@ -3815,6 +3874,8 @@ distclean-generic:
 	-$(am__rm_f) src/libexec/poudriere/rename/$(am__dirstamp)
 	-$(am__rm_f) src/libexec/poudriere/timestamp/$(DEPDIR)/$(am__dirstamp)
 	-$(am__rm_f) src/libexec/poudriere/timestamp/$(am__dirstamp)
+	-$(am__rm_f) src/libexec/poudriere/wait_for_file/$(DEPDIR)/$(am__dirstamp)
+	-$(am__rm_f) src/libexec/poudriere/wait_for_file/$(am__dirstamp)
 	-$(am__rm_f) src/libexec/poudriere/write_atomic/$(DEPDIR)/$(am__dirstamp)
 	-$(am__rm_f) src/libexec/poudriere/write_atomic/$(am__dirstamp)
 	-$(am__rm_f) src/poudriere-sh/$(DEPDIR)/$(am__dirstamp)
@@ -3912,6 +3973,8 @@ distclean: distclean-recursive
 	-rm -f src/libexec/poudriere/rename/$(DEPDIR)/rename.Po
 	-rm -f src/libexec/poudriere/rename/$(DEPDIR)/sh-rename.Po
 	-rm -f src/libexec/poudriere/timestamp/$(DEPDIR)/timestamp-timestamp.Po
+	-rm -f src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Po
+	-rm -f src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Po
 	-rm -f src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-mktemp.Po
 	-rm -f src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-write_atomic.Po
 	-rm -f src/libexec/poudriere/write_atomic/$(DEPDIR)/write_atomic-mktemp.Po
@@ -4059,6 +4122,8 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f src/libexec/poudriere/rename/$(DEPDIR)/rename.Po
 	-rm -f src/libexec/poudriere/rename/$(DEPDIR)/sh-rename.Po
 	-rm -f src/libexec/poudriere/timestamp/$(DEPDIR)/timestamp-timestamp.Po
+	-rm -f src/libexec/poudriere/wait_for_file/$(DEPDIR)/sh-wait_for_file.Po
+	-rm -f src/libexec/poudriere/wait_for_file/$(DEPDIR)/wait_for_file-wait_for_file.Po
 	-rm -f src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-mktemp.Po
 	-rm -f src/libexec/poudriere/write_atomic/$(DEPDIR)/sh-write_atomic.Po
 	-rm -f src/libexec/poudriere/write_atomic/$(DEPDIR)/write_atomic-mktemp.Po

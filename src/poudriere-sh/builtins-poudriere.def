@@ -59,5 +59,6 @@ touchcmd -n		touch
 trap_pushcmd -n		trap_push
 trap_popcmd -n		trap_pop
 unlinkcmd -n		unlink
+wait_for_filecmd -n	wait_for_file
 wccmd -n		wc
 write_atomiccmd -n	write_atomic

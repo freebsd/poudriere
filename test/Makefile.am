@@ -154,6 +154,7 @@ TESTS=\
 	trap_save_block.sh \
 	trim.sh \
 	umountfs.sh \
+	wait_for_file.sh \
 	write_atomic.sh \
 	write_atomic-piped.sh \
 	write_atomic_cmp.sh \

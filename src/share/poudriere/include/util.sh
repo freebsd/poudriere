@@ -3076,10 +3076,49 @@ fp_sleep() {
 	esac
 }
 
+# One pass of the shell wait_for_file on dir with timeout (empty: no limit):
+# block in dirwatch until the directory changes, where there is one to watch.
+# A directory replaced during the wait is never reported, so a pass takes at
+# most a second.
+# Returns: 0 to look again, also when dirwatch found the directory gone;
+#   else dirwatch's status, with a message.
+_wait_for_file_pass() {
+	[ $# -eq 2 ] || eargs _wait_for_file_pass dir timeout
+	local wffp_dir="${1:?}"
+	local wffp_timeout="${2-}"
+	local wffp_pass wffp_ret wffp_err
+
+	if [ ! -d "${wffp_dir:?}" ] || ! type dirwatch >/dev/null 2>&1; then
+		return 0
+	fi
+	wffp_pass=1
+	case "${wffp_timeout-}" in
+	0.*) wffp_pass="${wffp_timeout-}" ;;
+	esac
+	wffp_ret=0
+	wffp_err="$(timeout "${wffp_pass:?}" dirwatch -n "${wffp_dir:?}" \
+	    2>&1 >/dev/null)" || wffp_ret="$?"
+	case "${wffp_ret:?}" in
+	0|124|"${EX_NOINPUT:?}")
+		# The directory may be gone, and made again by now: the
+		# caller walks again.
+		return 0
+		;;
+	esac
+	msg_error "_wait_for_file_pass: dirwatch on ${wffp_dir:?} ret=${wffp_ret:?}: ${wffp_err?}"
+	return "${wffp_ret:?}"
+}
+
 # Wait until a file exists, waking on changes to its directory.
 # Returns: 0 when file exists, 124 when the timeout (seconds, decimals ok)
-#   runs out. No -t: no limit. Silent on timeout; the caller reports it.
-wait_for_file() {
+#   runs out, 128+signal for a trapped signal where the builtin or program
+#   is used, or 142 where the alarm builtin, as timeout uses, fires during
+#   the builtin's wait. No -t: no limit. Silent on timeout; the caller
+#   reports it.
+# The shell version below is the working implementation where neither the
+# builtin nor libexec program exists. Where file's directory does not exist
+# yet, or dirwatch is not available, it polls with a short sleep instead.
+_wait_for_file_sh() {
 	[ $# -ge 1 ] || eargs wait_for_file '[-t timeout]' file
 	local wff_maxtime wff_file wff_dir wff_timeout wff_start
 	local flag OPTIND=1
@@ -3102,8 +3141,10 @@ wait_for_file() {
 		;;
 	esac
 	until [ -e "${wff_file:?}" ]; do
-		${wff_maxtime:+timeout "${wff_timeout:?}"} \
-		    dirwatch -n "${wff_dir:?}" ||
+		case "${wff_timeout-}" in
+		0) return 124 ;;
+		esac
+		_wait_for_file_pass "${wff_dir:?}" "${wff_timeout-}" ||
 		    return
 		case "${wff_maxtime:+set}" in
 		set)
@@ -3114,6 +3155,12 @@ wait_for_file() {
 		sleep "0.$(randint 20)"
 	done
 }
+
+if ! type wait_for_file >/dev/null 2>&1; then
+wait_for_file() {
+	_wait_for_file_sh "$@"
+}
+fi
 
 # Wait for another process to signal a channel with cond_signal, and consume
 # the signal. -t gives the time to wait in seconds, decimals ok; no -t: no

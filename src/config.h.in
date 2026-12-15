@@ -25,6 +25,9 @@
 /* Define to 1 if you have the 'funlinkat' function. */
 #undef HAVE_FUNLINKAT
 
+/* Define to 1 if you have the 'inotify_add_watch_at' function. */
+#undef HAVE_INOTIFY_ADD_WATCH_AT
+
 /* Define to 1 if you have the <inttypes.h> header file. */
 #undef HAVE_INTTYPES_H
 
