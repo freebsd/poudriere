@@ -3076,6 +3076,156 @@ fp_sleep() {
 	esac
 }
 
+wait_for_file() {
+	local maxtime_orig="$1"
+	local file="$2"
+	local timeout dir start
+
+	dirname "${file:?}" dir
+	timeout="${maxtime_orig:?}"
+	case "${maxtime_orig}" in
+	0) unset maxtime_orig ;;
+	*) start="$(clock -monotonic)" ;;
+	esac
+	until [ -e "${file:?}" ]; do
+		${maxtime_orig:+timeout "${timeout}"} \
+		    dirwatch -n "${dir:?}" ||
+		    return
+		case "${maxtime_orig:+set}" in
+		set)
+			if ! adjust_timeout "${maxtime_orig:?}" "${start-}" \
+			    timeout; then
+				msg_error "wait_for_file: Timeout" \
+				    "waiting for ${file:?}"
+				return 124
+			fi
+			;;
+		esac
+		sleep "0.$(randint 20)"
+	done
+}
+
+cond_timedwait() {
+	local maxtime_orig="$1"
+	local which="${2-}"
+	local reason="${3-}"
+	local timeout file dir ret got_reason time_start
+
+	timeout="${maxtime_orig:?}"
+	case "${maxtime_orig}" in
+	0) unset maxtime_orig ;;
+	*) time_start="$(clock -monotonic)" ;;
+	esac
+	assert "${POUDRIERE_TMPDIR:?}" "${PWD}"
+	dir="${READY_FILE:?}${which:+.${which}}"
+	file="${dir:?}/cv"
+	assert_true mkdir -p "${dir:?}"
+	ret=0
+	# dirwatch may return when the .tmpfile is written before
+	# renamed to the actual file. So a 2nd attempt may be needed.
+	until [ -e "${file:?}" ]; do
+		${maxtime_orig:+timeout "${timeout}"} \
+		    dirwatch -n "${dir:?}" ||
+		    ret="$?"
+		adjust_timeout "${maxtime_orig}" "${time_start-}" timeout ||
+		    ret="$?"
+		case "${ret}.${timeout-}" in
+		124.*|0.0)
+			# shellcheck disable=SC2016 # literal quotes in the message
+			msg_error "cond_timedwait: Timeout waiting for" \
+			    "signal" \
+			    "${which:+which='${which}' }" \
+			    "${reason:+reason='${reason}' }"
+			return "${ret}"
+			;;
+		0.*) ;;
+		*) err 1 "cond_timedwait: dirwatch ret=${ret}" ;;
+		esac
+	done
+	assert_true [ -e "${file:?}" ]
+	read_file got_reason "${file:?}" || got_reason=
+	echo "${which:+${which} }sent signal: ${got_reason}" >&2
+	assert "${reason}" "${got_reason}" "READY FILE reason"
+	assert_true unlink "${file:?}"
+	# assert_true rmdir "${dir}"
+}
+
+cond_signal() {
+	[ $# -ge 0 ] || eargs cond_signal '[-f]' '[which]' '[reason]'
+	local noclobber flag OPTIND=1
+
+	noclobber=1
+	while getopts "f" flag; do
+		case "${flag}" in
+		f) noclobber= ;;
+		*) err "${EX_USAGE:-64}" "cond_signal: Invalid flag" ;;
+		esac
+	done
+	shift $((OPTIND-1))
+	[ $# -ge 0 ] || eargs cond_signal '[-f]' '[which]' '[reason]'
+	local which="${1-}"
+	local reason="${2-}"
+	local file dir
+
+	assert "${POUDRIERE_TMPDIR:?}" "${PWD}"
+	dir="${READY_FILE:?}${which:+.${which}}"
+	# Store as a single file in a dedicated directory so dirwatch
+	# can wakeup on it.
+	assert_true mkdir -p "${dir:?}"
+	file="${dir:?}/cv"
+	case "${reason:+set}" in
+	set)
+		# Likely noclobber failure if this fails.
+		# Using 'noclobber' to make log clearer.
+		assert_true ${noclobber:+noclobber} \
+		    write_atomic "${file:?}" "${reason}"
+		;;
+	*)
+		local -
+
+		case "${noclobber:+set}" in
+		set)
+			set -C # noclobber
+			;;
+		esac
+		: > "${file:?}" || return
+		;;
+	esac
+}
+
+time_bounded_loop() {
+	[ $# -eq 2 ] || eargs time_bounded_loop tmpvar timeout
+	local tbl_tmpvar="$1"
+	local tbl_timeout_orig="$2"
+	local tbl_idx tbl_start tbl_timeout
+
+	getvar "${tbl_tmpvar:?}" tbl_idx || unset tbl_idx
+	case "${tbl_idx:+set}" in
+	set)
+		hash_get tbl_start "${tbl_idx}" tbl_start ||
+		    err 1 "time_bounded_loop: hash_get tbl_start"
+		hash_get tbl_timeout "${tbl_idx}" tbl_timeout ||
+		    err 1 "time_bounded_loop: hash_get tbl_timeout"
+		;;
+	*)
+		tbl_idx="$(randint 10000000)"
+		setvar "${tbl_tmpvar:?}" "${tbl_idx:?}" ||
+		    err 1 "time_bounded_loop: setvar ${tbl_tmpvar}"
+		tbl_start="$(clock -monotonic)"
+		hash_set tbl_start "${tbl_idx}" "${tbl_start}"
+		;;
+	esac
+
+	if ! adjust_timeout "${tbl_timeout_orig:?}" "${tbl_start:?}" \
+	    tbl_timeout; then
+		hash_unset tbl_timeout "${tbl_idx}"
+		hash_unset tbl_start "${tbl_idx}"
+		unset "${tbl_tmpvar}"
+		return 124
+	fi
+	hash_set tbl_timeout "${tbl_idx}" "${tbl_timeout}"
+}
+
 sleep_random() {
 	local int
 
