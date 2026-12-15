@@ -373,6 +373,21 @@ _teer() {
 	{ tee "${tee_file:?}"; } < "${stdin_fifo:?}"
 }
 
+# Run a command with its output in a file, so a test can search it, and show
+# the file.
+# Returns: the command's status
+run_to_file() {
+	[ $# -ge 2 ] || eargs run_to_file file command '[args...]'
+	local rtfile_file="${1:?}"
+	local rtfile_ret
+
+	shift
+	"$@" > "${rtfile_file:?}" 2>&1
+	rtfile_ret="$?"
+	cat "${rtfile_file:?}" || :
+	return "${rtfile_ret:?}"
+}
+
 capture_output_simple() {
 	local my_stdout_return="$1"
 	local my_stderr_return="$2"
