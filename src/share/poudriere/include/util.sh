@@ -3076,29 +3076,39 @@ fp_sleep() {
 	esac
 }
 
+# Wait until a file exists, waking on changes to its directory.
+# Returns: 0 when file exists, 124 when the timeout (seconds, decimals ok)
+#   runs out. No -t: no limit. Silent on timeout; the caller reports it.
 wait_for_file() {
-	local maxtime_orig="$1"
-	local file="$2"
-	local timeout dir start
+	[ $# -ge 1 ] || eargs wait_for_file '[-t timeout]' file
+	local wff_maxtime wff_file wff_dir wff_timeout wff_start
+	local flag OPTIND=1
 
-	dirname "${file:?}" dir
-	timeout="${maxtime_orig:?}"
-	case "${maxtime_orig}" in
-	0) unset maxtime_orig ;;
-	*) start="$(clock -monotonic)" ;;
+	wff_maxtime=
+	while getopts "t:" flag; do
+		case "${flag:?}" in
+		t) wff_maxtime="${OPTARG:?}" ;;
+		*) err "${EX_USAGE:-64}" "wait_for_file: Invalid flag" ;;
+		esac
+	done
+	shift $((OPTIND-1))
+	[ $# -eq 1 ] || eargs wait_for_file '[-t timeout]' file
+	wff_file="${1:?}"
+	dirname "${wff_file:?}" wff_dir || return
+	case "${wff_maxtime:+set}" in
+	set)
+		wff_timeout="${wff_maxtime:?}"
+		wff_start="$(clock -monotonic)" || return
+		;;
 	esac
-	until [ -e "${file:?}" ]; do
-		${maxtime_orig:+timeout "${timeout}"} \
-		    dirwatch -n "${dir:?}" ||
+	until [ -e "${wff_file:?}" ]; do
+		${wff_maxtime:+timeout "${wff_timeout:?}"} \
+		    dirwatch -n "${wff_dir:?}" ||
 		    return
-		case "${maxtime_orig:+set}" in
+		case "${wff_maxtime:+set}" in
 		set)
-			if ! adjust_timeout "${maxtime_orig:?}" "${start-}" \
-			    timeout; then
-				msg_error "wait_for_file: Timeout" \
-				    "waiting for ${file:?}"
-				return 124
-			fi
+			adjust_timeout "${wff_maxtime:?}" "${wff_start:?}" \
+			    wff_timeout || return 124
 			;;
 		esac
 		sleep "0.$(randint 20)"
@@ -3106,42 +3116,34 @@ wait_for_file() {
 }
 
 cond_timedwait() {
-	local maxtime_orig="$1"
+	local maxtime="${1:?}"
 	local which="${2-}"
 	local reason="${3-}"
-	local timeout file dir ret got_reason time_start
+	local file dir ret got_reason
 
-	timeout="${maxtime_orig:?}"
-	case "${maxtime_orig}" in
-	0) unset maxtime_orig ;;
-	*) time_start="$(clock -monotonic)" ;;
-	esac
 	assert "${POUDRIERE_TMPDIR:?}" "${PWD}"
 	dir="${READY_FILE:?}${which:+.${which}}"
 	file="${dir:?}/cv"
 	assert_true mkdir -p "${dir:?}"
 	ret=0
 	# dirwatch may return when the .tmpfile is written before
-	# renamed to the actual file. So a 2nd attempt may be needed.
-	until [ -e "${file:?}" ]; do
-		${maxtime_orig:+timeout "${timeout}"} \
-		    dirwatch -n "${dir:?}" ||
-		    ret="$?"
-		adjust_timeout "${maxtime_orig}" "${time_start-}" timeout ||
-		    ret="$?"
-		case "${ret}.${timeout-}" in
-		124.*|0.0)
-			# shellcheck disable=SC2016 # literal quotes in the message
-			msg_error "cond_timedwait: Timeout waiting for" \
-			    "signal" \
-			    "${which:+which='${which}' }" \
-			    "${reason:+reason='${reason}' }"
-			return "${ret}"
-			;;
-		0.*) ;;
-		*) err 1 "cond_timedwait: dirwatch ret=${ret}" ;;
-		esac
-	done
+	# renamed to the actual file; wait_for_file looks again.
+	case "${maxtime:?}" in
+	0) unset maxtime ;;
+	esac
+	wait_for_file ${maxtime:+-t "${maxtime:?}"} "${file:?}" || ret="$?"
+	case "${ret:?}" in
+	0) ;;
+	124)
+		# shellcheck disable=SC2016 # literal quotes in the message
+		msg_error "cond_timedwait: Timeout waiting for" \
+		    "signal" \
+		    "${which:+which='${which:?}' }" \
+		    "${reason:+reason='${reason:?}' }"
+		return "${ret:?}"
+		;;
+	*) err 1 "cond_timedwait: wait_for_file ret=${ret:?}" ;;
+	esac
 	assert_true [ -e "${file:?}" ]
 	read_file got_reason "${file:?}" || got_reason=
 	echo "${which:+${which} }sent signal: ${got_reason}" >&2

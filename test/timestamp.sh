@@ -170,7 +170,7 @@ test_timestamp_forwards_sigterm() {
 	}
 	assert_true spawn_job doit "${TMP}"
 	assert_not '' "${spawn_pgid}"
-	assert_true wait_for_file 3 "${waitfile:?}"
+	assert_true wait_for_file "${waitfile:?}"
 	rm -f "${waitfile:?}"
 	# Must not use kill_job here as that would send SIGTERM to the
 	# sh process as well. We are explicitly testing that timestamp
