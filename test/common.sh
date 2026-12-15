@@ -247,7 +247,9 @@ make_test_dir() {
 	setvar "${mtd_var:?}" "${mtd_dir:?}"
 }
 
-: "${READY_FILE:=condchan}"
+# shellcheck disable=SC2034 # read by cond_wait and cond_signal
+CONDVAR_DIR="${POUDRIERE_TMPDIR:?}/condvar"
+add_relpath_var CONDVAR_DIR || err 99 "add_relpath_var CONDVAR_DIR"
 
 _teer() {
 	[ $# -eq 2 ] || eargs _teer tee_file stdin_fifo
@@ -782,11 +784,11 @@ clean_allowed_tmpfiles() {
 	find "${POUDRIERE_TMPDIR:?}/" \
 	    -name "lock-*" \
 	    -type d -empty -delete
-	find "${POUDRIERE_TMPDIR:?}/" \
-	    \( \
-	    -name "${READY_FILE:?}" -o \
-	    -name "${READY_FILE:?}.*" \
-	    \) -delete
+	# A channel still holding a signal stays, so the leak check reports
+	# the signal nobody consumed.
+	if [ -d "${CONDVAR_DIR_ABS:?}" ]; then
+		find "${CONDVAR_DIR_ABS:?}" -type d -empty -delete
+	fi
 }
 
 # The test's exit handler, run on every exit: runs test_cleanup, then fails

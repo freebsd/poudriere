@@ -2,7 +2,6 @@ set -e
 . ./common.sh
 set +e
 
-READY_FILE="channel"
 EXIT_FILE="exit_file"
 
 # Basic test: should return 143 from handler

@@ -3198,11 +3198,12 @@ _cond_mkchan() {
 
 # Wait for another process to signal a channel with cond_signal, and consume
 # the signal. -t gives the time to wait in seconds, decimals ok; no -t: no
-# limit. A reason must match the signal's.
+# limit. A reason must match the signal's. The channel is resolved as
+# _cond_mkchan says.
 # Returns: 124 on timeout; the assertion's exit for a signal with another
 #   reason.
 cond_wait() {
-	local maxtime which reason file dir ret got_reason flag OPTIND=1
+	local maxtime which reason file ret got_reason flag OPTIND=1
 
 	maxtime=
 	while getopts "t:" flag; do
@@ -3216,10 +3217,7 @@ cond_wait() {
 	which="${1-}"
 	reason="${2-}"
 
-	assert "${POUDRIERE_TMPDIR:?}" "${PWD}"
-	dir="${READY_FILE:?}${which:+.${which}}"
-	file="${dir:?}/cv"
-	assert_true mkdir -p "${dir:?}"
+	_cond_mkchan "${which?}" file || return
 	ret=0
 	# dirwatch may return when the .tmpfile is written before
 	# renamed to the actual file; wait_for_file looks again.
@@ -3241,7 +3239,6 @@ cond_wait() {
 	echo "${which:+${which} }sent signal: ${got_reason}" >&2
 	assert "${reason}" "${got_reason}" "READY FILE reason"
 	assert_true unlink "${file:?}"
-	# assert_true rmdir "${dir}"
 }
 
 cond_signal() {
@@ -3259,14 +3256,9 @@ cond_signal() {
 	[ $# -ge 0 ] || eargs cond_signal '[-f]' '[which]' '[reason]'
 	local which="${1-}"
 	local reason="${2-}"
-	local file dir
+	local file
 
-	assert "${POUDRIERE_TMPDIR:?}" "${PWD}"
-	dir="${READY_FILE:?}${which:+.${which}}"
-	# Store as a single file in a dedicated directory so dirwatch
-	# can wakeup on it.
-	assert_true mkdir -p "${dir:?}"
-	file="${dir:?}/cv"
+	_cond_mkchan "${which?}" file || return
 	case "${reason:+set}" in
 	set)
 		# Likely noclobber failure if this fails.

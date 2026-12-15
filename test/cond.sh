@@ -85,6 +85,38 @@ test_cond_mkchan_mkdir_fails() {
 	assert_true rm -rf "${CONDVAR_DIR:?}"
 }
 
+# CONDVAR_DIR follows cd, so a channel signalled from another directory is
+# the one cond_wait reads.
+add_test_function test_cond_channel_after_cd
+test_cond_channel_after_cd() {
+	local dir
+
+	# shellcheck disable=SC2329 # called by assert_true
+	signal_from() {
+		(
+			cd "${1:?}" || exit
+			cond_signal moved "from elsewhere"
+		)
+	}
+	assert_true make_test_dir cond dir
+	assert_true signal_from "${dir:?}"
+	assert_true cond_wait moved "from elsewhere"
+	assert_true rm -rf "${dir:?}"
+}
+
+# An absolute channel is the directory itself, not a name under CONDVAR_DIR.
+add_test_function test_cond_absolute_channel
+test_cond_absolute_channel() {
+	local dir
+
+	assert_true make_test_dir cond dir
+	assert_true cond_signal "${dir:?}/abs" "why"
+	assert_true [ -e "${dir:?}/abs/cv" ]
+	assert_true cond_wait "${dir:?}/abs" "why"
+	assert_false [ -e "${dir:?}/abs/cv" ]
+	assert_true rm -rf "${dir:?}"
+}
+
 add_test_function test_cond_wait_no_limit
 test_cond_wait_no_limit() {
 	# Without -t the wait goes on past a time that would be a limit.
