@@ -3162,6 +3162,40 @@ wait_for_file() {
 }
 fi
 
+# Resolve a cond_signal or cond_wait channel to its directory, made when
+# missing, and set var_return to the path of its signal file, "cv" in it.
+# An absolute channel is used as given, a relative one is under
+# CONDVAR_DIR, an empty one is CONDVAR_DIR itself. Each named channel has a
+# directory of its own, so that a wait on it wakes only for its own signal.
+# Returns: 1 with a message for a relative or empty channel while
+#   CONDVAR_DIR is unset or empty, as in poudriere; mkdir's status when it
+#   fails.
+# Expects: CONDVAR_DIR, where set, is kept by add_relpath_var, so a
+#   relative value follows cd.
+_cond_mkchan() {
+	[ $# -eq 2 ] || eargs _cond_mkchan chan var_return
+	local cmc_chan="${1?}"
+	local cmc_var_return="${2:?}"
+	local cmc_dir
+
+	case "${cmc_chan?}" in
+	/*) cmc_dir="${cmc_chan:?}" ;;
+	*)
+		case "${CONDVAR_DIR:+set}" in
+		set) ;;
+		*)
+			msg_error "_cond_mkchan: '${cmc_chan?}' is not absolute" \
+			    "and CONDVAR_DIR is not set"
+			return 1
+			;;
+		esac
+		cmc_dir="${CONDVAR_DIR:?}${cmc_chan:+/${cmc_chan:?}}"
+		;;
+	esac
+	mkdir -p "${cmc_dir:?}" || return
+	setvar "${cmc_var_return:?}" "${cmc_dir:?}/cv"
+}
+
 # Wait for another process to signal a channel with cond_signal, and consume
 # the signal. -t gives the time to wait in seconds, decimals ok; no -t: no
 # limit. A reason must match the signal's.

@@ -21,6 +21,70 @@ test_cond_signal_reason() {
 	assert_true cond_wait reason "the reason"
 }
 
+# A name is under CONDVAR_DIR and its directory is made.
+add_test_function test_cond_mkchan_name
+test_cond_mkchan_name() {
+	local CONDVAR_DIR path
+
+	assert_true make_test_dir cond CONDVAR_DIR
+	assert_true _cond_mkchan name path
+	assert "${CONDVAR_DIR:?}/name/cv" "${path?}"
+	assert_true [ -d "${CONDVAR_DIR:?}/name" ]
+	assert_true rm -rf "${CONDVAR_DIR:?}"
+}
+
+# An empty channel is CONDVAR_DIR itself.
+add_test_function test_cond_mkchan_empty
+test_cond_mkchan_empty() {
+	local CONDVAR_DIR path
+
+	assert_true make_test_dir cond CONDVAR_DIR
+	assert_true _cond_mkchan "" path
+	assert "${CONDVAR_DIR:?}/cv" "${path?}"
+	assert_true rm -rf "${CONDVAR_DIR:?}"
+}
+
+# An absolute channel is used as given, with or without CONDVAR_DIR.
+add_test_function test_cond_mkchan_absolute
+test_cond_mkchan_absolute() {
+	local CONDVAR_DIR path abs
+
+	assert_true make_test_dir cond abs
+	CONDVAR_DIR=
+	assert_true _cond_mkchan "${abs:?}/chan" path
+	assert "${abs:?}/chan/cv" "${path?}"
+	assert_true [ -d "${abs:?}/chan" ]
+	unset CONDVAR_DIR
+	assert_true _cond_mkchan "${abs:?}/other" path
+	assert "${abs:?}/other/cv" "${path?}"
+	assert_true rm -rf "${abs:?}"
+}
+
+# A relative or empty channel has no directory to be under without
+# CONDVAR_DIR, as in poudriere.
+add_test_function test_cond_mkchan_no_condvar_dir
+test_cond_mkchan_no_condvar_dir() {
+	local CONDVAR_DIR path
+
+	CONDVAR_DIR=
+	assert_ret 1 expect_error_on_stderr _cond_mkchan name path
+	assert_ret 1 expect_error_on_stderr _cond_mkchan "" path
+	unset CONDVAR_DIR
+	assert_ret 1 expect_error_on_stderr _cond_mkchan name path
+	assert_ret 1 expect_error_on_stderr _cond_mkchan "" path
+}
+
+# A directory that cannot be made fails.
+add_test_function test_cond_mkchan_mkdir_fails
+test_cond_mkchan_mkdir_fails() {
+	local CONDVAR_DIR path
+
+	assert_true make_test_dir cond CONDVAR_DIR
+	assert_true : > "${CONDVAR_DIR:?}/file"
+	assert_ret_not 0 catch_err _cond_mkchan file/sub path
+	assert_true rm -rf "${CONDVAR_DIR:?}"
+}
+
 add_test_function test_cond_wait_no_limit
 test_cond_wait_no_limit() {
 	# Without -t the wait goes on past a time that would be a limit.
