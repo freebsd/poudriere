@@ -47,8 +47,11 @@
 #include "trap.h"
 #endif
 
+#define	DIR_GONE	-2
+
 /*
- * Returns 1 if non-empty, 0 if not, -1 on error.
+ * Returns 1 if non-empty, 0 if not, DIR_GONE if the directory was removed,
+ * -1 on error.
  */
 static int
 dir_nonempty_fd(int fd)
@@ -62,8 +65,8 @@ dir_nonempty_fd(int fd)
 	INTOFF;
 #endif
 	if ((d = fdopendir(fd)) == NULL) {
-		warnx("fdopendir()");
-		ret = -1;
+		ret = errno == ENOENT ? DIR_GONE : -1;
+		warn("fdopendir()");
 		goto out;
 	}
 	while ((ent = readdir(d))) {
@@ -98,7 +101,7 @@ main(int argc, char **argv)
 	struct kevent event, change;
 	bool want_non_empty;
 	int ch, kq, fd;
-	int error;
+	int error, open_errno;
 #ifdef SHELL
 	int ret;
 #endif
@@ -124,10 +127,13 @@ main(int argc, char **argv)
 #endif
 	fd = open(argv[0], O_RDONLY | O_DIRECTORY);
 	if (fd == -1) {
+		open_errno = errno;
 #ifdef SHELL
 		INTON;
 #endif
-		err(1, "open()");
+		errno = open_errno;
+		err(open_errno == ENOENT || open_errno == ENOTDIR ? EX_NOINPUT : 1,
+		    "open()");
 	}
 
 	if ((kq = kqueue()) == -1) {
@@ -154,14 +160,21 @@ main(int argc, char **argv)
 		 * non-empty before blocking. This avoids a race.
 		 */
 		error = dir_nonempty_fd(fd);
-		/* 1 (is non-empty) -1 (error) both should exit. */
+		/* Non-empty, gone and error all exit. */
 		if (error != 0) {
 #ifdef SHELL
 			close(kq);
 			close(fd);
 			INTON;
 #endif
-			return (error == 1 ? EXIT_SUCCESS : EXIT_FAILURE);
+			switch (error) {
+			case 1:
+				return (EXIT_SUCCESS);
+			case DIR_GONE:
+				return (EX_NOINPUT);
+			default:
+				return (EXIT_FAILURE);
+			}
 		}
 	}
 #ifdef SHELL

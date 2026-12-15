@@ -136,4 +136,28 @@ test_dirwatch_nflag_fdopendir_fails() {
 	    1 dirwatch -n
 }
 
+# A directory that is missing, or is not one, has its own exit status, so a
+# caller can tell it from any other failure without reading the message.
+add_test_function test_dirwatch_missing_dir_status
+test_dirwatch_missing_dir_status() {
+	TMP=$(mktemp -dt dirwatch) || exit 1
+	assert_true : > "${TMP:?}/file"
+	assert_ret 66 dirwatch "${TMP:?}/missing" 2>/dev/null
+	assert_ret 66 dirwatch -n "${TMP:?}/missing" 2>/dev/null
+	assert_ret 66 dirwatch -n "${TMP:?}/file" 2>/dev/null
+	assert_ret 66 dirwatch -n "${TMP:?}/missing/deeper" \
+	    2>/dev/null
+	rm -rf "${TMP:?}"
+}
+
+# A directory removed after dirwatch opened it can make fdopendir() report
+# ENOENT, as tmpfs does; that has the same status as one missing at open.
+# Other errors keep status 1, as the test above shows.
+add_test_function test_dirwatch_nflag_fdopendir_enoent
+test_dirwatch_nflag_fdopendir_enoent() {
+	assert_preload_fails fdopendir \
+	    'DIR *fdopendir(int fd) { (void)fd; errno = ENOENT; return (NULL); }' \
+	    66 dirwatch -n
+}
+
 run_test_functions
