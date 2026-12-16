@@ -72,7 +72,10 @@ get_job_idcmd(int argc, char *argv[])
 	ret = 0;
 	if (jp == NULL) {
 		ret = 1;
+		/* unsetvar frees outvar and needs INTOFF. */
+		INTOFF;
 		(void)unsetvar(outvar);
+		INTON;
 	} else {
 		char value[10];
 
@@ -162,7 +165,10 @@ get_job_statuscmd(int argc, char *argv[])
 	}
 	ret = 0;
 	if (!get_job_status(jp, statestr, sizeof(statestr))) {
+		/* As in get_job_idcmd: unsetvar needs INTOFF. */
+		INTOFF;
 		(void)unsetvar(outvar);
+		INTON;
 		return (1);
 	}
 	if (setvarsafe(outvar, statestr, 0))

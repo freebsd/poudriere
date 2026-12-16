@@ -1244,4 +1244,39 @@ test_jobs_20() {
 	assert_runs_shorter_than 1 assert_ret 143 wait %1
 }
 
+# Runs the get_job_* builtin given, with a global set output variable, in a
+# subshell after a job has finished and its slot is free.
+# Returns: 90 the builtin returned 0; 91 the variable was left non-empty;
+# 92 the finished job could not be waited for; 134 the shell aborted
+# unsetvar frees the variable, so the builtins must hold INTOFF around it: the
+# bundled sh aborts with "Unsafe ckfree() call" otherwise.  A local variable
+# is never freed, so the variable must be global, and the subshell keeps an
+# abort from ending the test.  The job slot of the finished job is still
+# inside njobs but unused, which get_job_status treats as not found.  The
+# shell fallbacks set the variable empty instead of unsetting it, and return
+# jobs(1)'s status for a missing job.
+_jobs_unset_global() {
+	(
+		JOBS_UNSET_VAR=x
+		true &
+		wait "$!" || exit 92
+		if "$@" JOBS_UNSET_VAR; then
+			exit 90
+		fi
+		case "${JOBS_UNSET_VAR:-}" in
+		?*) exit 91 ;;
+		esac
+	)
+}
+
+add_test_function test_jobs_get_job_id_unset_global
+test_jobs_get_job_id_unset_global() {
+	assert_ret 0 _jobs_unset_global get_job_id 999999
+}
+
+add_test_function test_jobs_get_job_status_unset_global
+test_jobs_get_job_status_unset_global() {
+	assert_ret 0 _jobs_unset_global get_job_status "%1"
+}
+
 run_test_functions
