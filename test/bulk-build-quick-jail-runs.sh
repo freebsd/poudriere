@@ -29,7 +29,7 @@ wait_for_build() {
 # Is the jail named exactly NAME listed by jls(8)? Compares with awk as
 # mastername_runs() does.
 jail_listed() {
-	jls -d name | awk -v name="$1" '$0 == name { found = 1 }
+	jls name | awk -v name="${1:?}" '$0 == name { found = 1 }
 	    END { exit !found }'
 }
 

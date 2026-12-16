@@ -2385,13 +2385,16 @@ jail_exists() {
 }
 
 # Is any build of the jail JAILNAME running, of any ports tree or set?
-# Takes a jail name, as in 'poudriere jail -j', not a MASTERNAME.
+# Takes a jail name, as in 'poudriere jail -j', not a MASTERNAME.  Neither this
+# nor mastername_runs() counts a jail that jail -r removed: jls -d lists it as
+# dying until its last reference goes, but it runs nothing and the kernel lets
+# a new jail take its name.
 # Returns: 1 when none is running, and when jls fails (errs on "not running").
 jail_runs() {
 	[ $# -eq 1 ] || eargs jail_runs jname
 	local jname="$1"
 
-	jls -d name | awk -v prefix="${jname}-" \
+	jls name | awk -v prefix="${jname:?}-" \
 	    'index($0, prefix) == 1 { found = 1 } END { exit !found }'
 }
 
@@ -2402,7 +2405,7 @@ mastername_runs() {
 	[ $# -eq 1 ] || eargs mastername_runs mastername
 	local mastername="$1"
 
-	jls -d name | awk -v name="${mastername}" '
+	jls name | awk -v name="${mastername:?}" '
 	    $0 == name { found = 1 }
 	    index($0, name "-") == 1 {
 		rest = substr($0, length(name) + 2)

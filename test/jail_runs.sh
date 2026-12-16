@@ -2,9 +2,13 @@ set -e
 . ./common.sh
 set +e
 
-# jls(8) listing FAKE_JLS_NAMES.
+# jls(8) listing FAKE_JLS_NAMES, the live jails, and with -d also
+# FAKE_JLS_DYING, the jails jail -r removed that are not gone yet.
 jls() {
-	echo "${FAKE_JLS_NAMES}"
+	case "${1:-}" in
+	-d) printf '%s\n' "${FAKE_JLS_NAMES:-}" "${FAKE_JLS_DYING:-}" ;;
+	*) printf '%s\n' "${FAKE_JLS_NAMES:-}" ;;
+	esac
 }
 
 add_test_function test_mastername_runs
@@ -52,6 +56,27 @@ test_jail_runs() {
 	assert_false jail_runs "14"
 	FAKE_JLS_NAMES=
 	assert_false jail_runs "13"
+}
+
+# A jail jail -r removed is listed by jls -d until its last reference goes,
+# and runs nothing: only a live jail counts.
+add_test_function test_dying_jails_do_not_run
+test_dying_jails_do_not_run() {
+	local FAKE_JLS_NAMES FAKE_JLS_DYING
+
+	FAKE_JLS_NAMES=
+	FAKE_JLS_DYING="$(printf '%s\n' \
+	    13-default-set 13-default-set-n 13-default-set-job-01 \
+	    13-stable-default-set)"
+	assert_false mastername_runs "13-default-set"
+	assert_false mastername_runs "13-stable-default-set"
+	assert_false jail_runs "13"
+	# A live jail still counts beside dying ones.
+	FAKE_JLS_NAMES="13-other-set"
+	assert_false mastername_runs "13-default-set"
+	assert_true mastername_runs "13-other-set"
+	assert_true jail_runs "13"
+	assert_false jail_runs "14"
 }
 
 run_test_functions
