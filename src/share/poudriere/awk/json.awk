@@ -44,6 +44,8 @@ function group_type(type) {
     return "string"
   else if (type == "buildname")
     return "string"
+  else if (type == "poudriere_version")
+    return "string"
   else if (type == "mastername")
     return "string"
   else if (type == "started")

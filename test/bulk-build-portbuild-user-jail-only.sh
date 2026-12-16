@@ -37,3 +37,14 @@ _log_path log || err 99 "Unable to determine logdir"
 # What the host's chown prints when it is given a name that the host does not
 # have.
 assert_false grep -q "illegal user name" "${log:?}/logs/"pkg-*.log
+
+# The build's data records the version the port's log prints.
+poudriere_version="$(sed -n 's/^Poudriere version: //p' \
+    "${log:?}/logs/"pkg-*.log)" ||
+    err 99 "Unable to read the version from the port's log"
+assert_not "" "${poudriere_version?}" "Port log should print the version"
+for json in "${log:?}/.data.json" "${log:?}/.data.mini.json" \
+    "${log%/*}/.data.json"; do
+	assert_ret 0 grep -qF "\"poudriere_version\":\"${poudriere_version:?}\"" \
+	    "${json:?}"
+done

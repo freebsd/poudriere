@@ -10366,6 +10366,8 @@ prepare_ports() {
 			bset ptname "${PTNAME}"
 			bset buildname "${BUILDNAME}"
 			bset started "${EPOCH_START}"
+			bset poudriere_version "${POUDRIERE_PKGNAME:?}" ||
+			    msg_warn "Unable to record the poudriere version"
 			case "${OVERLAYS:+set}" in
 			set)
 				bset overlays "${OVERLAYS}"
