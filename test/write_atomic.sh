@@ -121,3 +121,76 @@ tmpfiles_left() {
 	rm -f "${dest:?}"
 	umask "${oldumask:?}"
 }
+
+# A regular file on stdin is copied with copy_file_range(2), as cp(1)
+# does, by the builtin and by the program /bin/sh runs.
+{
+	src="${TMPD:?}/cfr.src"
+	dest="${TMPD:?}/cfr"
+	kt="${TMPD:?}/cfr.ktrace"
+	printf 'data\n' > "${src:?}" || err 99 "write ${src:?}"
+	# shellcheck disable=SC2016 # the child shell expands them
+	assert_true ktrace -i -t c -f "${kt:?}" \
+	    "${SH:?}" -c 'write_atomic "${1:?}" < "${2:?}"' \
+	    sh "${dest:?}" "${src:?}"
+	assert_true cmp "${src:?}" "${dest:?}"
+	kdump -f "${kt:?}" > "${kt:?}.txt"
+	assert 0 "$?" "kdump"
+	# shellcheck disable=SC2016 # awk's fields
+	assert_true awk '
+	    $3 == "CALL" && index($4, "copy_file_range(") == 1 { found = 1 }
+	    END { exit !found }' "${kt:?}.txt"
+	rm -f "${src:?}" "${dest:?}" "${kt:?}" "${kt:?}.txt"
+}
+
+# A regular file larger than one copy buffer arrives whole.
+{
+	src="${TMPD:?}/big8m.src"
+	dest="${TMPD:?}/big8m"
+	{
+		dd if=/dev/random bs=1048576 count=8 2>/dev/null
+		printf 'tail'
+	} > "${src:?}"
+	assert 8388612 "$(stat -f %z "${src:?}")" "source size"
+	assert_true write_atomic "${dest:?}" < "${src:?}"
+	assert_true cmp "${src:?}" "${dest:?}"
+	rm -f "${src:?}" "${dest:?}"
+}
+
+# An empty regular file replaces the old content with an empty file.
+{
+	src="${TMPD:?}/emptyreg.src"
+	dest="${TMPD:?}/emptyreg"
+	: > "${src:?}" || err 99 "truncate ${src:?}"
+	echo old > "${dest:?}" || err 99 "write ${dest:?}"
+	write_atomic "${dest:?}" < "${src:?}"
+	assert 0 "$?" "empty regular file"
+	assert_true [ -e "${dest:?}" ]
+	assert_ret 1 [ -s "${dest:?}" ]
+	rm -f "${src:?}" "${dest:?}"
+}
+
+# A regular file already read from is copied from where it stands.
+{
+	src="${TMPD:?}/offset.src"
+	dest="${TMPD:?}/offset"
+	printf 'skip\nkeep\n' > "${src:?}" || err 99 "write ${src:?}"
+	{ read -r skipped; write_atomic "${dest:?}"; } < "${src:?}"
+	assert 0 "$?" "write_atomic after read"
+	assert "skip" "${skipped:?}"
+	assert "keep" "$(cat "${dest:?}")"
+	rm -f "${src:?}" "${dest:?}"
+}
+
+# -T with a regular file on stdin still tees the bytes.
+{
+	src="${TMPD:?}/tee.src"
+	dest="${TMPD:?}/tee"
+	out="${TMPD:?}/tee.out"
+	printf 'tee\000data\n' > "${src:?}" || err 99 "write ${src:?}"
+	write_atomic -T "${dest:?}" < "${src:?}" > "${out:?}"
+	assert 0 "$?" "write_atomic -T"
+	assert_true cmp "${src:?}" "${dest:?}"
+	assert_true cmp "${src:?}" "${out:?}"
+	rm -f "${src:?}" "${dest:?}" "${out:?}"
+}
