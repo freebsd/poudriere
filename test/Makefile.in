@@ -493,8 +493,8 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	critical_section_retry.sh critical_section_retry_cmdsubst.sh \
 	display.sh dirname.sh dirwatch.sh distclean-badorigin.sh \
 	distclean-overlays.sh distclean-smoke.sh do_clone.sh \
-	encode_args.sh err.sh err_catch.sh err_catch_framework.sh \
-	err_pipe_delayed.sh getpid.sh getvar.sh \
+	download_from_repo.sh encode_args.sh err.sh err_catch.sh \
+	err_catch_framework.sh err_pipe_delayed.sh getpid.sh getvar.sh \
 	git_get_hash_and_dirty.sh git_tree_dirty.sh globmatch.sh \
 	gsub.sh hash_basic.sh hash_stack.sh in_dir.sh jail_runs.sh \
 	jobs.sh list.sh locked_mkdir.sh locked_mkdir_waiters.sh \
@@ -1048,6 +1048,13 @@ distclean-smoke.sh.log: distclean-smoke.sh
 do_clone.sh.log: do_clone.sh
 	@p='do_clone.sh'; \
 	b='do_clone.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+download_from_repo.sh.log: download_from_repo.sh
+	@p='download_from_repo.sh'; \
+	b='download_from_repo.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
