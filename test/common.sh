@@ -941,6 +941,94 @@ assert_preload_fails() {
 	rm -rf "${apf_tmp:?}"
 }
 
+# Run a command so that TERM sent to the job running this shell ends the
+# command, not this shell, and return its status once its process has
+# exited. The caller's TERM trap is back in place when it returns.
+case "${SH:?}" in
+/bin/sh)
+# XXX: /bin/sh lacks external/patches/sh/031-*.patch: a shell with no
+# controlling terminal that turns job control on and off, as poudriere's
+# commands do, leaves its job's process group, so TERM is passed on to the
+# group the command leads. Drop this arm once /bin/sh has the fix.
+# TERM for _cond_signal_on_exit_run: the group the command leads, and with
+# "pid" the command too, for a TERM that came before the command could move
+# to a group of its own. Uses its csoer_pid, which is empty before the
+# command started.
+_cond_signal_on_exit_term() {
+	case "${csoer_pid:+set}" in
+	set) kill -TERM -- "-${csoer_pid:?}" ${1:+"${csoer_pid:?}"} \
+	    2>/dev/null || : ;;
+	esac
+}
+
+_cond_signal_on_exit_run() {
+	local csoer_ret csoer_pid csoer_again csoer_termed csoer_otrap
+
+	csoer_pid=
+	csoer_termed=
+	trap_push TERM csoer_otrap
+	trap 'csoer_termed=1; _cond_signal_on_exit_term' TERM
+	"$@" &
+	csoer_pid="$!"
+	case "${csoer_termed:+set}" in
+	set) _cond_signal_on_exit_term pid ;;
+	esac
+	csoer_ret=0
+	_wait "${csoer_pid:?}" || csoer_ret="$?"
+	case "${csoer_termed:+set}" in
+	set)
+		# The trap cuts the wait short while the command cleans up;
+		# wait again for its status, which fails if the first wait
+		# already had it.
+		csoer_again=0
+		wait "${csoer_pid:?}" 2>/dev/null || csoer_again="$?"
+		case "${csoer_again:?}" in
+		127) ;;
+		*) csoer_ret="${csoer_again:?}" ;;
+		esac
+		;;
+	esac
+	trap_pop TERM "${csoer_otrap?}"
+	return "${csoer_ret:?}"
+}
+;;
+*)
+# Expects: TERM only while the command runs, such as once it reached a
+#   fail point: one before is lost and the command runs on.
+_cond_signal_on_exit_run() {
+	local csoer_ret csoer_otrap
+
+	trap_push TERM csoer_otrap
+	# Caught, not ignored: the command would inherit an ignored TERM.
+	trap : TERM
+	csoer_ret=0
+	# A subshell, so TERM's default action ends the command and not this
+	# shell, which waits on until it has exited.
+	( "$@" ) || csoer_ret="$?"
+	trap_pop TERM "${csoer_otrap?}"
+	return "${csoer_ret:?}"
+}
+;;
+esac
+
+# Run a command, then signal "exited:<status>" on chan, so a test waiting
+# there learns the command ended without reaching its fail point. End it by
+# signalling its job (`kill %N`) while the command runs: this returns once
+# the command's process has exited, after its cleanup. A process the
+# command forks that outlives it is not waited for.
+# Returns: the command's status, or 1 when the signal fails.
+cond_signal_on_exit() {
+	[ $# -ge 2 ] || eargs cond_signal_on_exit chan 'cmd...'
+	local csoe_chan="${1:?}"
+	local csoe_ret
+
+	shift
+	csoe_ret=0
+	_cond_signal_on_exit_run "$@" || csoe_ret="$?"
+	cond_signal -f "${csoe_chan:?}" "exited:${csoe_ret:?}" || return
+	return "${csoe_ret:?}"
+}
+
 copy_git_init() {
 	[ $# -eq 2 ] || eargs srcdir dstdir
 	assert_true cp -R "$1/" "$2/"
