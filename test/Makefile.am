@@ -177,6 +177,7 @@ JAIL_TESTS= \
 	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-quick-crashed-builder-sete.sh \
 	bulk-build-quick-crashed-builder-trap.sh \
+	bulk-jail-dying.sh \
 	bulk-build-quick-jail-runs.sh \
 	bulk-build-quick-pkg.sh \
 	bulk-build-self-immutable-base-no.sh \

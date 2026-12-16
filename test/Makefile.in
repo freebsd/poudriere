@@ -561,6 +561,7 @@ JAIL_TESTS = \
 	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-quick-crashed-builder-sete.sh \
 	bulk-build-quick-crashed-builder-trap.sh \
+	bulk-jail-dying.sh \
 	bulk-build-quick-jail-runs.sh \
 	bulk-build-quick-pkg.sh \
 	bulk-build-self-immutable-base-no.sh \
@@ -1938,6 +1939,13 @@ bulk-build-quick-crashed-builder-sete.sh.log: bulk-build-quick-crashed-builder-s
 bulk-build-quick-crashed-builder-trap.sh.log: bulk-build-quick-crashed-builder-trap.sh
 	@p='bulk-build-quick-crashed-builder-trap.sh'; \
 	b='bulk-build-quick-crashed-builder-trap.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+bulk-jail-dying.sh.log: bulk-jail-dying.sh
+	@p='bulk-jail-dying.sh'; \
+	b='bulk-jail-dying.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
