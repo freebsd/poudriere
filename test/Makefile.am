@@ -47,6 +47,7 @@ TESTS=\
 	distclean-overlays.sh \
 	distclean-smoke.sh \
 	do_clone.sh \
+	download_from_repo.sh \
 	encode_args.sh \
 	err.sh \
 	err_catch.sh \

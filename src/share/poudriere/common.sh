@@ -4563,12 +4563,21 @@ download_from_repo_check_pkg() {
 	# The options checks here are not optimized because we lack goto.
 	pkgbase="${pkgname%-*}"
 
-	# Skip blacklisted packages
-	# pkg is always blacklisted so it is built locally
+	# pkg is always blacklisted so it is built locally.
 	if patternlist_match "${PACKAGE_FETCH_BLACKLIST-} ${P_PKG_PKGBASE:?}" \
 	    "${pkgbase:?}"; then
 		msg_verbose "Package fetch: Skipping" \
 		    "${COLOR_PORT}${pkgname}${COLOR_RESET}: blacklisted"
+		return
+	fi
+	if patternlist_match "${FORCE_REBUILD_PACKAGES-}" "${pkgbase}"; then
+		msg_verbose "Package fetch: Skipping" \
+		    "${COLOR_PORT}${pkgname}${COLOR_RESET}: in FORCE_REBUILD_PACKAGES"
+		return
+	fi
+	if shash_exists pkgname-forbidden "${pkgname}"; then
+		msg_verbose "Package fetch: Skipping" \
+		    "${COLOR_PORT}${pkgname}${COLOR_RESET}: forbidden"
 		return
 	fi
 
@@ -5108,8 +5117,9 @@ package_dir_exists_and_has_packages() {
 }
 
 sanity_check_pkg() {
-	[ $# -eq 1 ] || eargs sanity_check_pkg pkg
+	[ $# -ge 1 ] && [ $# -le 2 ] || eargs sanity_check_pkg pkg '[phase]'
 	local pkg="$1"
+	local phase="${2-final}"
 	local compiled_deps_pkgnames pkgname dep_pkgname
 	local pkgfile reason displayed_warning
 
@@ -5155,6 +5165,12 @@ sanity_check_pkg() {
 		fi
 		case "${PKG_NO_VERSION_FOR_DEPS:?}" in
 		"no")
+			# The exact archive may still arrive in this fetch. The
+			# final recursive check must require it on disk as usual.
+			if [ "${phase}" = prefetch ] &&
+			    pkgqueue_contains build "${dep_pkgname}"; then
+				continue
+			fi
 			reason="missing dependency"
 			;;
 		*)
@@ -5178,6 +5194,7 @@ sanity_check_pkg() {
 }
 
 sanity_check_pkgs() {
+	local phase="${1-final}"
 	local ret=0
 
 	package_dir_exists_and_has_packages || return 0
@@ -5186,13 +5203,14 @@ sanity_check_pkgs() {
 
 	parallel_start || err 1 "parallel_start"
 	for pkg in "${PACKAGES:?}"/All/*.${PKG_EXT}; do
-		parallel_run sanity_check_pkg "${pkg}" || ret=$?
+		parallel_run sanity_check_pkg "${pkg}" "${phase}" || ret=$?
 	done
 	parallel_stop || ret=$?
 	if [ ${ret} -eq 0 ]; then
 		return 0	# Nothing deleted
 	fi
 	if [ ${ret} -eq 65 ]; then
+		[ "${phase}" = prefetch ] && return 0	# One pass only
 		return 1	# Packages deleted
 	fi
 	err 1 "Failure during sanity check"
@@ -7547,7 +7565,7 @@ _delete_old_pkg() {
 	esac
 
 	# Delete FORBIDDEN packages
-	if shash_remove pkgname-forbidden "${pkgname}" ignore; then
+	if shash_get pkgname-forbidden "${pkgname}" ignore; then
 		shash_get pkgname-ignore "${pkgname}" ignore || \
 		    ignore="is forbidden"
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: ${ignore}"
@@ -7654,7 +7672,7 @@ _delete_old_pkg() {
 	case "${pkg_arch:+set}" in
 	set)
 		arch="${P_PKG_ABI:?}"
-		if shash_remove pkgname-no_arch "${pkgname}" no_arch; then
+		if shash_get pkgname-no_arch "${pkgname}" no_arch; then
 			arch="${arch%:*}:*"
 		fi
 		case "${pkg_arch}" in
@@ -7718,13 +7736,12 @@ _delete_old_pkg() {
 		dep_types=""
 		if have_ports_feature AUTO_LIB_DEPENDS; then
 			dep_types="run"
-			shash_unset "pkgname-lib_deps" "${new_pkgname}" || :
 		else
 			dep_types="lib run"
 		fi
 
 		for td in ${dep_types}; do
-			shash_remove "pkgname-${td}_deps" "${new_pkgname}" \
+			shash_get "pkgname-${td}_deps" "${new_pkgname}" \
 			    raw_deps || raw_deps=
 			for d in ${raw_deps}; do
 				key="${d%:*}"
@@ -7878,7 +7895,7 @@ _delete_old_pkg() {
 	"no") ;;
 	*)
 		if have_ports_feature SELECTED_OPTIONS; then
-			shash_remove pkgname-options "${new_pkgname}" \
+			shash_get pkgname-options "${new_pkgname}" \
 			    current_options || current_options=
 		else
 			# Backwards-compat: Fallback on pretty-print-config.
@@ -7951,6 +7968,11 @@ delete_old_pkg() {
 	case "${PKG_NO_VERSION_FOR_DEPS:?}" in
 	"no") ;;
 	*)
+		# A replacement can have the same name but different shlibs.
+		if shash_exists pkgname-check_shlibs "${pkgname}"; then
+			shash_unset pkgname-check_shlibs "${pkgname}"
+			shash_unset pkgname-shlibs_required "${pkgname}"
+		fi
 		# If the package has shlib dependencies then we need to
 		# recheck it later to ensure those dependencies are still
 		# provided by another package.
@@ -8013,9 +8035,11 @@ determine_base_shlibs() {
 }
 
 delete_old_pkgs() {
-	local delete_unqueued
+	[ $# -le 1 ] || eargs delete_old_pkgs '[fetch]'
+	local fetch="${1:-0}"
+	local delete_unqueued pkg pkgname pass
 
-	if ! package_dir_exists_and_has_packages; then
+	if [ "${fetch}" -eq 0 ] && ! package_dir_exists_and_has_packages; then
 		return 0
 	fi
 
@@ -8059,16 +8083,38 @@ delete_old_pkgs() {
 	ensure_pkg_installed ||
 	    err ${EX_SOFTWARE} "delete_old_pkgs: Missing bootstrap pkg"
 
-	parallel_start || err 1 "parallel_start"
-	for pkg in "${PACKAGES:?}"/All/*; do
-		case "${pkg}" in
-		"${PACKAGES:?}/All/*")  break ;;
+	for pass in local fetched; do
+		case "${pass}" in
+		local) package_dir_exists_and_has_packages || continue ;;
+		fetched)
+			[ "${fetch}" -eq 1 ] || break
+			# A stale archive can have the exact filename we want
+			# to fetch. Remove it before selecting replacements.
+			if [ "${SKIP_RECURSIVE_REBUILD}" -eq 0 ]; then
+				sanity_check_pkgs prefetch
+			fi
+			download_from_repo
+			bset status "sanity:"
+			[ -s "${MASTER_DATADIR:?}/pkg_fetch" ] || break
+			;;
 		esac
-		parallel_run delete_old_pkg "${pkg}" "${delete_unqueued}"
+
+		parallel_start || err 1 "parallel_start"
+		case "${pass}" in
+		local)
+			for pkg in "${PACKAGES:?}"/All/*; do
+				parallel_run delete_old_pkg "${pkg}" "${delete_unqueued}"
+			done
+			;;
+		fetched)
+			while mapfile_read_loop "${MASTER_DATADIR:?}/pkg_fetch" pkgname; do
+				pkg="${PACKAGES:?}/All/${pkgname}.${PKG_EXT}"
+				parallel_run delete_old_pkg "${pkg}" "${delete_unqueued}"
+			done
+			;;
+		esac
+		parallel_stop || err 1 "Errors deleting packages"
 	done
-	if ! parallel_stop; then
-		err 1 "Errors deleting packages"
-	fi
 
 	run_hook delete_old_pkgs stop
 }
@@ -10224,7 +10270,7 @@ trim_ignored_pkg() {
 prepare_ports() {
 	local pkg
 	local log log_top log_jail
-	local resuming_build
+	local resuming_build fetch_packages
 	local cache_dir sflag delete_pkg_list shash_bucket
 
 	cd "${MASTER_DATADIR:?}" || return
@@ -10460,9 +10506,17 @@ prepare_ports() {
 		else
 			trim_ignored
 		fi
-		download_from_repo
+		# Without pkg we need the fetcher's bootstrap before inspecting
+		# local packages. Otherwise let stale archives be removed first.
+		fetch_packages=0
 		if ! ensure_pkg_installed; then
-			delete_all_pkgs "pkg bootstrap missing: unable to inspect existing packages"
+			download_from_repo
+			if ! ensure_pkg_installed; then
+				delete_all_pkgs "pkg bootstrap missing: unable to inspect existing packages"
+			fi
+		elif [ -n "${PACKAGE_FETCH_BRANCH-}" ] &&
+		    have_ports_feature SELECTED_OPTIONS; then
+			fetch_packages=1
 		fi
 		bset status "sanity:"
 
@@ -10477,7 +10531,7 @@ prepare_ports() {
 			    err 1 "Failure looking up pkg ABI"
 		fi
 		determine_base_shlibs
-		delete_old_pkgs
+		delete_old_pkgs "${fetch_packages}"
 
 		# PKG_NO_VERSION_FOR_DEPS still uses this to trim out old
 		# packages with versioned-dependencies which no longer exist.
