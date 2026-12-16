@@ -124,3 +124,78 @@ set_pipefail
 
 	umask "${oldumask}"
 }
+
+# A regular file on stdin is copied with copy_file_range(2), as cp(1)
+# does, by the builtin and by the program /bin/sh runs.
+{
+	SRC="$(mktemp -t cfr)" || err 99 "mktemp"
+	DEST="$(mktemp -t cfr)" || err 99 "mktemp"
+	KT="$(mktemp -t cfr)" || err 99 "mktemp"
+	printf 'data\n' > "${SRC:?}" || err 99 "write ${SRC:?}"
+	# shellcheck disable=SC2016 # the child shell expands them
+	assert_true ktrace -i -t c -f "${KT:?}" \
+	    "${SH:?}" -c 'write_atomic "${1:?}" < "${2:?}"' \
+	    sh "${DEST:?}" "${SRC:?}"
+	assert_true cmp "${SRC:?}" "${DEST:?}"
+	kdump -f "${KT:?}" > "${KT:?}.txt"
+	assert 0 "$?" "kdump"
+	# shellcheck disable=SC2016 # awk's fields
+	assert_true awk '
+	    $3 == "CALL" && index($4, "copy_file_range(") == 1 { found = 1 }
+	    END { exit !found }' "${KT:?}.txt"
+	rm -f "${SRC:?}" "${DEST:?}" "${KT:?}" "${KT:?}.txt"
+}
+
+# A regular file larger than one copy buffer arrives whole.
+{
+	SRC="$(mktemp -t cfr)" || err 99 "mktemp"
+	DEST="$(mktemp -t cfr)" || err 99 "mktemp"
+	{
+		dd if=/dev/random bs=1048576 count=8 2>/dev/null
+		printf 'tail'
+	} > "${SRC:?}"
+	assert 8388612 "$(stat -f %z "${SRC:?}")" "source size"
+	assert_true write_atomic "${DEST:?}" < "${SRC:?}"
+	assert_true cmp "${SRC:?}" "${DEST:?}"
+	rm -f "${SRC:?}" "${DEST:?}"
+}
+
+# An empty regular file replaces the old content with an empty file.
+{
+	SRC="$(mktemp -t cfr)" || err 99 "mktemp"
+	DEST="$(mktemp -t cfr)" || err 99 "mktemp"
+	: > "${SRC:?}" || err 99 "truncate ${SRC:?}"
+	echo old > "${DEST:?}" || err 99 "write ${DEST:?}"
+	write_atomic "${DEST:?}" < "${SRC:?}"
+	assert 0 "$?" "empty regular file"
+	assert_true [ -e "${DEST:?}" ]
+	assert_false [ -s "${DEST:?}" ]
+	rm -f "${SRC:?}" "${DEST:?}"
+}
+
+# A regular file already read from is copied from where it stands.
+{
+	SRC="$(mktemp -t cfr)" || err 99 "mktemp"
+	DEST="$(mktemp -t cfr)" || err 99 "mktemp"
+	printf 'skip\nkeep\n' > "${SRC:?}" || err 99 "write ${SRC:?}"
+	{ read -r SKIPPED; write_atomic "${DEST:?}"; } < "${SRC:?}"
+	assert 0 "$?" "write_atomic after read"
+	assert "skip" "${SKIPPED:?}"
+	assert_file - "${DEST:?}" <<-EOF
+	keep
+	EOF
+	rm -f "${SRC:?}" "${DEST:?}"
+}
+
+# -T with a regular file on stdin still tees the bytes.
+{
+	SRC="$(mktemp -t cfr)" || err 99 "mktemp"
+	DEST="$(mktemp -t cfr)" || err 99 "mktemp"
+	OUT="$(mktemp -t cfr)" || err 99 "mktemp"
+	printf 'tee\000data\n' > "${SRC:?}" || err 99 "write ${SRC:?}"
+	write_atomic -T "${DEST:?}" < "${SRC:?}" > "${OUT:?}"
+	assert 0 "$?" "write_atomic -T"
+	assert_true cmp "${SRC:?}" "${DEST:?}"
+	assert_true cmp "${SRC:?}" "${OUT:?}"
+	rm -f "${SRC:?}" "${DEST:?}" "${OUT:?}"
+}

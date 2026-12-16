@@ -26,6 +26,10 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -167,6 +171,33 @@ do_outputv(const int Tflag, const int tmpfd, const struct iovec *iov,
 	return (0);
 }
 
+#ifdef HAVE_COPY_FILE_RANGE
+/*
+ * Copy infd to outfd from their offsets to infd's EOF in the kernel,
+ * which may clone the blocks, as cp(1) does.
+ * Returns:
+ *   0 = copied to EOF, or a file is not a regular one (EINVAL); the
+ *       offsets are left where the copy stopped for read(2) to go on.
+ *  -1 = error, with a warning.
+ */
+static int
+try_copy_file_range(const int infd, const int outfd)
+{
+	ssize_t n;
+
+	while ((n = copy_file_range(infd, NULL, outfd, NULL, SSIZE_MAX,
+	    0)) != 0) {
+		if (n > 0 || errno == EINTR)
+			continue;
+		if (errno == EINVAL)
+			break;
+		warn("copy_file_range");
+		return (-1);
+	}
+	return (0);
+}
+#endif
+
 /*
  * write_atomic [-C] [-n] [-N] [-T] destfile [data...]
  *   -C = compare existing destfile with data and skip rewrite if same.
@@ -291,6 +322,11 @@ main(int argc, char *argv[])
 		char buf[BUF_SIZ];
 		ssize_t n;
 
+#ifdef HAVE_COPY_FILE_RANGE
+		/* -T tees the bytes, so it reads them. */
+		if (!Tflag && try_copy_file_range(STDIN_FILENO, tmpfd) != 0)
+			goto done;
+#endif
 		while ((n = read(STDIN_FILENO, buf, sizeof(buf))) > 0) {
 			iov[0].iov_base = buf;
 			iov[0].iov_len = n;
