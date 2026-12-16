@@ -5163,6 +5163,9 @@ build_queue() {
 			# crashed builders and deadlocks by validating
 			# every builder is really non-idle.
 			idle_only=0
+			# A builder killed by a signal sends no notice, and
+			# kill -0 succeeds on it until jobs reaps it.
+			jobs >/dev/null || :
 		fi
 	done
 	exec 6>&-
@@ -5473,6 +5476,10 @@ build_pkg() {
 	job_msg "Building ${COLOR_PORT}${port}${FLAVOR:+@${FLAVOR}}${subpkg:+~${subpkg}} | ${pkgname}${COLOR_RESET}"
 	if fp_pkgname FP_BUILD_PKG_ERR_PKGNAMES "${pkgname:?}"; then
 		err 1 "build_pkg: FP_BUILD_PKG_ERR_PKGNAME match on ${pkgname:?}"
+	fi
+	if fp_pkgname FP_BUILD_PKG_KILL_PKGNAMES "${pkgname:?}"; then
+		kill -KILL "${BUILDER_PID:?}" ||
+		    err 1 "build_pkg: FP_BUILD_PKG_KILL_PKGNAMES could not kill ${BUILDER_PID:?}"
 	fi
 
 	MAKE_ARGS="${FLAVOR:+ FLAVOR=${FLAVOR}}"

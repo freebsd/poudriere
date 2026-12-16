@@ -53,6 +53,7 @@ TESTS=\
 
 JAIL_TESTS= \
 	bulk-build-quick-crashed-builder-err.sh \
+	bulk-build-quick-crashed-builder-kill.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
 	bulk-build-self-immutable-base-schg.sh \
 	bulk-build-self-immutable-base-yes.sh \
