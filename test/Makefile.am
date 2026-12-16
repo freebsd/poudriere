@@ -21,6 +21,7 @@ TESTS=\
 	getpid.sh \
 	getvar.sh \
 	gsub.sh \
+	gsub_all.sh \
 	globmatch.sh \
 	hash_basic.sh \
 	list.sh \
