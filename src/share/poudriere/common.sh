@@ -7510,9 +7510,10 @@ ensure_pkg_installed() {
 # earlier cheaper checks may delete the package.
 #
 _delete_old_pkg() {
-	[ $# -eq 2 ] || eargs _delete_old_pkg pkgname delete_unqueued
+	[ $# -eq 3 ] || eargs _delete_old_pkg pkgname delete_unqueued var_return_to_delete
 	local pkg="$1"
 	local delete_unqueued="$2"
+	local var_return_to_delete="$3"
 	local mnt pkgfile pkgname new_pkgname
 	local origin v v2 compiled_options current_options
 	local d key dpath dir found compiled_deps
@@ -7524,6 +7525,8 @@ _delete_old_pkg() {
 	local pkg_mainsubpkg pkgverext
 	local -
 
+
+
 	pkgfile="${pkg##*/}"
 	pkgname="${pkgfile%.*}"
 	pkgbase="${pkgname%-*}"
@@ -7531,7 +7534,7 @@ _delete_old_pkg() {
 	if patternlist_match "${FORCE_REBUILD_PACKAGES-}" "${pkgbase:?}"; then
 		msg_warn "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}:" \
 		    "In FORCE_REBUILD_PACKAGES"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg}"
 		return 0
 	fi
 
@@ -7551,7 +7554,7 @@ _delete_old_pkg() {
 		esac
 		if [ "${is_sym}" -eq 1 ] && [ ! -e "${pkg}" ]; then
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: dead symlink"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg}"
 			return 0
 		fi
 		case "${pkgfile}" in
@@ -7570,7 +7573,7 @@ _delete_old_pkg() {
 		;& # FALTHROUGH
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: unknown or obsolete file"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg}"
 			return 0
 			;;
 		esac
@@ -7582,7 +7585,7 @@ _delete_old_pkg() {
 		shash_get pkgname-ignore "${pkgname}" ignore || \
 		    ignore="is forbidden"
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: ${ignore}"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg}"
 		return 0
 	fi
 
@@ -7591,7 +7594,7 @@ _delete_old_pkg() {
 	originspec=
 	if ! pkg_get_originspec originspec "${pkg}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (origin)"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg}"
 		return 0
 	fi
 	originspec_decode "${originspec}" origin pkg_flavor pkg_subpkg
@@ -7614,10 +7617,9 @@ _delete_old_pkg() {
 		if ! originspec_is_needed_and_not_ignored "${originspec}"; then
 			if [ "${delete_unqueued}" -eq 1 ]; then
 				msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: no longer needed"
-				delete_pkg "${pkg}"
-				${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+				setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			else
-				msg_debug "delete_old_pkg: Skip unqueued ${COLOR_PORT}${pkg} | ${originspec}${COLOR_RESET}"
+				msg_debug "_delete_old_pkg: Skip unqueued ${COLOR_PORT}${pkg} | ${originspec}${COLOR_RESET}"
 			fi
 			return 0
 		fi
@@ -7633,18 +7635,15 @@ _delete_old_pkg() {
 			msg "Deleting ${pkgfile}: ${COLOR_PORT}${originspec}${COLOR_RESET} moved to ${COLOR_PORT}${new_originspec}${COLOR_RESET}"
 			;;
 		esac
-		delete_pkg "${pkg}"
-		${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
-		originspec_decode "${new_originspec}" origin flavor subpkg
 	fi
 
 	_my_path mnt
 
 	if ! test_port_origin_exist "${origin}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: stale package: nonexistent origin ${COLOR_PORT}${originspec}${COLOR_RESET}"
-		delete_pkg "${pkg}"
-		${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 
@@ -7663,8 +7662,7 @@ _delete_old_pkg() {
 		# lang/perl5.22 both with 'perl5' as PKGBASE.  A pkgclean
 		# would handle removing this.
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: stale package: unwanted origin ${COLOR_PORT}${originspec}${COLOR_RESET}"
-		delete_pkg "${pkg}"
-		${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 	new_pkgbase="${new_pkgname%-*}"
@@ -7676,8 +7674,7 @@ _delete_old_pkg() {
 	"${new_pkgbase}") ;;
 	*)
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: package name changed to ${COLOR_PORT}${new_pkgbase}${COLOR_RESET}"
-		delete_pkg "${pkg}"
-		${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 		;;
 	esac
@@ -7687,8 +7684,7 @@ _delete_old_pkg() {
 	"${v2}") ;;
 	*)
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: new version: ${v2}"
-		delete_pkg "${pkg}"
-		${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 		;;
 	esac
@@ -7697,8 +7693,7 @@ _delete_old_pkg() {
 	pkg_arch=
 	if ! pkg_get_arch pkg_arch "${pkg}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (pkg_arch)"
-		delete_pkg "${pkg}"
-		${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 	case "${pkg_arch:+set}" in
@@ -7711,8 +7706,7 @@ _delete_old_pkg() {
 		"${arch}") ;;
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: ABI changed: '${pkg_arch}' -> '${arch}'"
-			delete_pkg "${pkg}"
-			${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7725,8 +7719,7 @@ _delete_old_pkg() {
 		"${flavor}") ;;
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: FLAVOR changed to '${flavor}' from '${pkg_flavor}'"
-			delete_pkg "${pkg}"
-			${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7736,8 +7729,7 @@ _delete_old_pkg() {
 		*" ${pkg_flavor} "*) ;;
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: FLAVOR '${pkg_flavor}' no longer provided. Now: '${flavors}'"
-			delete_pkg "${pkg}"
-			${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7749,8 +7741,7 @@ _delete_old_pkg() {
 	if ! pkg_get_dep_origin_pkgnames \
 	    compiled_deps compiled_deps_pkgnames "${pkg}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (deps)"
-		delete_pkg "${pkg}"
-		${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 
@@ -7902,7 +7893,7 @@ _delete_old_pkg() {
 				set)
 					get_pkgname_from_originspec \
 					    "${d}" dep_pkgname || \
-					    err 1 "delete_old_pkg: Failed to lookup PKGNAME for ${COLOR_PORT}${d}${COLOR_RESET}"
+					    err 1 "_delete_old_pkg: Failed to lookup PKGNAME for ${COLOR_PORT}${d}${COLOR_RESET}"
 					dep_pkgbase="${dep_pkgname%-*}"
 					# Now need to map all of the package's
 					# dependencies to PKGBASES.
@@ -7919,8 +7910,7 @@ _delete_old_pkg() {
 					msg_verbose "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: current deps: ${current_deps:+$(sorted ${current_deps})}"
 					msg_verbose "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: package deps: ${compiled_deps:+$(sorted ${compiled_deps})}"
 				fi
-				delete_pkg "${pkg}"
-				${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+				setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 				return 0
 				;;
 			esac
@@ -7948,8 +7938,7 @@ _delete_old_pkg() {
 		compiled_options=
 		if ! pkg_get_options compiled_options "${pkg}"; then
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (options)"
-			delete_pkg "${pkg}"
-			${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 		fi
 		case "${compiled_options}" in
@@ -7962,8 +7951,7 @@ _delete_old_pkg() {
 				msg "New: ${current_options}"
 				;;
 			esac
-			delete_pkg "${pkg}"
-			${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7984,24 +7972,26 @@ _delete_old_pkg() {
 		# dependency is.
 		if ! origin_has_pkgbase "${dep_origin}" "${dep_pkgbase}"; then
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: dependency's package name is unknown or changed. Needed: ${COLOR_PORT}${dep_pkgbase}${COLOR_RESET} | ${COLOR_PORT}${dep_origin}${COLOR_RESET}"
-			delete_pkg "${pkg}"
-			${pkg_mainsubpkg:+delete_pkg "${pkg_mainsubpkg}"}
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 		fi
 	done
 }
 
 delete_old_pkg() {
-	[ $# -eq 2 ] || eargs delete_old_pkg pkgname delete_unqueued
+	[ $# -eq 3 ] || eargs delete_old_pkg pkgname delete_unqueued to_delete_outfile
 	local pkg="$1"
 	local delete_unqueued="$2"
-	local shlib_required_count pkgfile pkgname
+	local to_delete_outfile="$3"
+	local shlib_required_count pkgfile pkgname to_delete
 
 	pkgfile="${pkg##*/}"
 	pkgname="${pkgfile%.*}"
+	to_delete=
 
-	_delete_old_pkg "${pkg}" "${delete_unqueued}" || return
-	if [ ! -f "${PACKAGES:?}/All/${pkgname:?}.${PKG_EXT}" ]; then
+	_delete_old_pkg "${pkg}" "${delete_unqueued}" to_delete || return
+	if [ -n "${to_delete}" ]; then
+		echo "${to_delete}" >> "${to_delete_outfile}"
 		return 0
 	fi
 	# The package is kept.
@@ -8117,16 +8107,24 @@ delete_old_pkgs() {
 	ensure_pkg_installed ||
 	    err ${EX_SOFTWARE} "delete_old_pkgs: Missing bootstrap pkg"
 
+	to_delete_outfile=$(mktemp -t to_delete)
 	parallel_start || err 1 "parallel_start"
 	for pkg in "${PACKAGES:?}"/All/*; do
 		case "${pkg}" in
 		"${PACKAGES:?}/All/*")  break ;;
 		esac
-		parallel_run delete_old_pkg "${pkg}" "${delete_unqueued}"
+		parallel_run delete_old_pkg "${pkg}" "${delete_unqueued}" "${to_delete_outfile}"
 	done
 	if ! parallel_stop; then
+  		rm -f "${to_delete_outfile}"
 		err 1 "Errors deleting packages"
 	fi
+
+	# actually delete the packages
+	xargs -n1 < "${to_delete_outfile}" | sort -u | while IFS= read -r p; do
+		delete_pkg "${p}"
+	done
+	rm -f "${to_delete_outfile}"
 
 	run_hook delete_old_pkgs stop
 }
