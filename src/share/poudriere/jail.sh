@@ -153,7 +153,7 @@ delete_jail() {
 	if jail_runs "${JAILNAME}"; then
 		err 1 "Unable to delete jail ${JAILNAME}: it is running"
 	fi
-	fp_sleep FP_JAIL_DELETE_SLEEP
+	fp_hit FP_JAIL_DELETE || return
 	msg_n "Removing ${JAILNAME} jail..."
 	if jail_exists ${JAILNAME}; then
 		method=$(jget ${JAILNAME} method)
@@ -350,7 +350,7 @@ _pkgbase_get_osversion() {
 update_jail() {
 	local jail_created_with_build_pkgbase BUILD_PKGBASE
 
-	fp_sleep FP_JAIL_UPDATE_SLEEP
+	fp_hit FP_JAIL_UPDATE || return
 	METHOD=$(jget ${JAILNAME} method)
 	: ${SRCPATH:=$(jget ${JAILNAME} srcpath || echo)}
 	if [ "${METHOD}" = "null" -a -n "${SRCPATH}" ]; then

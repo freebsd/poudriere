@@ -6228,7 +6228,8 @@ _build_queue_runner_exit() {
 	local ret="$?"
 
 	echo "${MY_JOB_IDX:?}" >&6
-	fp_sleep FP_BUILD_QUEUE_RUNNER_EXIT_SLEEP
+	# The job's status is returned, not the fail point's.
+	fp_hit FP_BUILD_QUEUE_RUNNER_EXIT || :
 	return "${ret}"
 }
 
@@ -6236,7 +6237,7 @@ build_queue_runner() {
 	[ $# -ge 1 ] || eargs build_queue_runner cmd '[args...]'
 
 	setup_traps _build_queue_runner_exit
-	fp_sleep FP_BUILD_QUEUE_RUNNER_ENTER_SLEEP
+	fp_hit FP_BUILD_QUEUE_RUNNER_ENTER || return
 	"$@"
 }
 

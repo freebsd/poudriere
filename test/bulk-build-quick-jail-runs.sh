@@ -2,7 +2,7 @@ LISTPORTS="ports-mgmt/pkg"
 OVERLAYS="omnibus"
 . ./common.bulk.sh
 
-# The fail points stall the command if it is not refused, and sudo would
+# The fail points hold the command if it is not refused, and sudo would
 # drop them from the environment.
 case "${SUDO:+set}" in
 set)
@@ -10,21 +10,6 @@ set)
 	exit 77
 	;;
 esac
-
-# Wait for the bulk's master jail to exist and its build to be recorded.
-wait_for_build() {
-	local n
-
-	n=0
-	while [ "${n}" -lt 60 ]; do
-		if jail_listed "${MASTERNAME}" && status_lists_set -f; then
-			return 0
-		fi
-		sleep 1
-		n=$((n + 1))
-	done
-	return 1
-}
 
 # Is the jail named exactly NAME listed by jls(8)? Compares with awk as
 # mastername_runs() does.
@@ -40,50 +25,66 @@ status_lists_set() {
 	    END { exit !found }'
 }
 
-# Start a bulk that stays running; sets bulk_job.
+# A bulk held at its builder job, and a command held at its fail point; each
+# has a channel that says the point was reached and one that releases it.
+# Absolute: poudriere reads them and has no CONDVAR_DIR.
+BULK_FP="${CONDVAR_DIR_ABS:?}/bulk"
+CMD_FP="${CONDVAR_DIR_ABS:?}/cmd"
+
+# Start a bulk that stays running; sets bulk_job. Returns once a builder
+# job reached its fail point, and holds it there.
 start_bulk() {
 	local ret
 
+	assert_true rm -rf "${BULK_FP:?}.reached" "${BULK_FP:?}.release"
 	set_poudriere_conf <<-EOF
-	FP_BUILD_QUEUE_RUNNER_ENTER_SLEEP="60"
+	FP_BUILD_QUEUE_RUNNER_ENTER_SIGNAL="${BULK_FP:?}.reached"
+	FP_BUILD_QUEUE_RUNNER_ENTER_WAIT="${BULK_FP:?}.release"
 	EOF
-	spawn_job do_bulk -c ${LISTPORTS} >/dev/null 2>&1
+	assert_true spawn_job cond_signal_on_exit "${BULK_FP:?}.reached" \
+	    do_bulk -c ${LISTPORTS:?} >/dev/null 2>&1
 	bulk_job="${spawn_job}"
 	ret=0
-	wait_for_build || ret=$?
+	# "exited:N" instead means the bulk ended without reaching it.
+	cond_wait "${BULK_FP:?}.reached" \
+	    FP_BUILD_QUEUE_RUNNER_ENTER || ret=$?
 	if [ "${ret}" -ne 0 ]; then
 		stop_bulk
 	fi
-	assert 0 "${ret}" "bulk must show up in status -f"
+	assert 0 "${ret:?}" "bulk must reach its builder job"
+	assert_true jail_listed "${MASTERNAME:?}"
+	assert_true status_lists_set -f
 }
 
+# Signal the job: the wrapper passes it on to the bulk and waits for the
+# bulk to finish cleaning up. The wrapper then signals "exited:N" on a
+# channel nobody waits on, so remove the channels.
 stop_bulk() {
-	kill "${bulk_job}" 2>/dev/null || :
+	kill -TERM "${bulk_job:?}" 2>/dev/null || :
 	wait "${bulk_job}" || :
+	assert_true rm -rf "${BULK_FP:?}.reached" "${BULK_FP:?}.release"
 }
 
-# Run a poudriere command that must be refused at once, as its fail point
-# only stalls it if it is not. A command still running after 10s is killed.
-# Sets refused_status to the job's status and refused_out to its output.
+# Run a poudriere command that must be refused at once: its fail point,
+# just after the refusal, holds it if it is not, and it is never released,
+# so the shared jail is never touched. Sets refused_ret to the status of the
+# wait for it to exit with status 1, and refused_out to its output.
 run_refused() {
-	local n out_file
+	local out_file cmd_job
 
+	assert_true rm -rf "${CMD_FP:?}.reached" "${CMD_FP:?}.release"
 	out_file="$(mktemp -t jail-runs)" || return
-	spawn_job expect_error_on_stderr do_poudriere "$@" \
-	    >"${out_file}" 2>&1
-	n=0
-	while [ "${n}" -lt 10 ]; do
-		get_job_status "${spawn_job}" refused_status
-		case "${refused_status}" in
-		Running) sleep 1 ;;
-		*) break ;;
-		esac
-		n=$((n + 1))
-	done
-	case "${refused_status}" in
-	Running) kill "${spawn_job}" 2>/dev/null || : ;;
+	assert_true spawn_job expect_error_on_stderr cond_signal_on_exit \
+	    "${CMD_FP:?}.reached" do_poudriere "$@" >"${out_file:?}" 2>&1
+	cmd_job="${spawn_job:?}"
+	refused_ret=0
+	cond_wait "${CMD_FP:?}.reached" "exited:1" || refused_ret=$?
+	case "${refused_ret:?}" in
+	0) ;;
+	*) kill -TERM "${cmd_job:?}" 2>/dev/null || : ;;
 	esac
-	wait "${spawn_job}" || :
+	wait "${cmd_job:?}" || :
+	assert_true rm -rf "${CMD_FP:?}.reached" "${CMD_FP:?}.release"
 	refused_out="$(cat "${out_file}")"
 	rm -f "${out_file}"
 }
@@ -93,7 +94,7 @@ run_refused() {
 assert_refused() {
 	assert_case "*Unable to ${1} jail ${JAILNAME}: it is running*" \
 	    "${refused_out}"
-	assert "Done(1)" "${refused_status}"
+	assert 0 "${refused_ret:?}" "must exit 1 before its fail point"
 }
 
 add_test_function test_status_running_bulk
@@ -110,10 +111,11 @@ test_status_running_bulk() {
 
 add_test_function test_jail_update_running_bulk
 test_jail_update_running_bulk() {
-	local bulk_job refused_status refused_out
-	local FP_JAIL_UPDATE_SLEEP jail_version
+	local bulk_job refused_ret refused_out
+	local FP_JAIL_UPDATE_SIGNAL FP_JAIL_UPDATE_WAIT jail_version
 
-	export FP_JAIL_UPDATE_SLEEP=30
+	export FP_JAIL_UPDATE_SIGNAL="${CMD_FP:?}.reached"
+	export FP_JAIL_UPDATE_WAIT="${CMD_FP:?}.release"
 	jail_version="$(do_api "jget ${JAILNAME} version")"
 	start_bulk
 	run_refused jail -u -j "${JAILNAME}"
@@ -125,10 +127,11 @@ test_jail_update_running_bulk() {
 
 add_test_function test_jail_delete_running_bulk
 test_jail_delete_running_bulk() {
-	local bulk_job refused_status refused_out
-	local FP_JAIL_DELETE_SLEEP
+	local bulk_job refused_ret refused_out
+	local FP_JAIL_DELETE_SIGNAL FP_JAIL_DELETE_WAIT
 
-	export FP_JAIL_DELETE_SLEEP=30
+	export FP_JAIL_DELETE_SIGNAL="${CMD_FP:?}.reached"
+	export FP_JAIL_DELETE_WAIT="${CMD_FP:?}.release"
 	start_bulk
 	run_refused jail -d -j "${JAILNAME}"
 	stop_bulk
