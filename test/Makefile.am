@@ -36,6 +36,7 @@ TESTS=\
 	cache.sh \
 	cache_pipe.sh \
 	calculate_duration.sh \
+	clonefs_status.sh \
 	count_lines.sh \
 	critical_section_inherit.sh \
 	critical_section_retry.sh \

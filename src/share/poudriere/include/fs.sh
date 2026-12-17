@@ -324,6 +324,15 @@ mnt_tmpfs() {
 	mount -t tmpfs ${size} tmpfs "${dst:?}"
 }
 
+# Make to from from, as snap: a ZFS clone, or a copy with cpdup.
+# Returns: 0. It errs, naming the step, when to cannot be removed, made,
+#   cloned, mounted or filled.
+# Runs in: the main process, from jail_start, where the err ends the run,
+#   including poudriere jail -s which runs without errexit; a builder, from
+#   start_builder, where it crashes the builder's package; a parallel_run
+#   job, from start_builders with PROFILING=yes, where start_builders then
+#   errs.
+# Changes: removes to and makes it again.
 clonefs() {
 	[ $# -eq 3 ] || eargs clonefs from to snap
 	local from=$1
@@ -333,8 +342,9 @@ clonefs() {
 	local fs mnt
 
 	fs=$(zfs_getfs ${from})
-	destroyfs ${to} jail
-	mkdir -p ${to}
+	destroyfs "${to:?}" jail ||
+	    err 1 "clonefs: Unable to remove ${to:?}"
+	mkdir -p "${to:?}" || err 1 "clonefs: Unable to create ${to:?}"
 	mnt=$(realpath "${to}")
 	# When using TMPFS, there is no need to clone the originating FS from
 	# a snapshot as the destination will be tmpfs. We do however need to
@@ -357,7 +367,8 @@ clonefs() {
 			-o atime=off \
 			-o compression=off \
 			"${fs}@${snap}" \
-			"${zfs_to}"
+			"${zfs_to:?}" ||
+		    err 1 "clonefs: Unable to clone ${fs:?}@${snap:?} to ${zfs_to:?}"
 		# Must invalidate the zfs_getfs cache now in case of a
 		# negative entry.
 		cache_invalidate _zfs_getfs "${to}"
@@ -369,7 +380,8 @@ clonefs() {
 
 		cpignore=
 		if [ "${TMPFS_ALL}" -eq 1 ]; then
-			mnt_tmpfs all "${mnt}"
+			mnt_tmpfs all "${mnt:?}" ||
+			    err 1 "clonefs: Unable to mount tmpfs on ${mnt:?}"
 		fi
 		case "${snap}" in
 		"clean")
@@ -399,7 +411,10 @@ clonefs() {
 			} > "${cpignore:?}"
 			;;
 		esac
-		do_clone -r ${cpignore:+-X "${cpignore}"} "${from}" "${mnt:?}"
+		if ! do_clone -r ${cpignore:+-X "${cpignore}"} "${from:?}" "${mnt:?}"; then
+			rm -f ${cpignore:+"${cpignore}"} || :
+			err 1 "clonefs: Unable to copy ${from:?} to ${mnt:?}"
+		fi
 		case "${snap}" in
 		"clean")
 			rm -f "${cpignore:?}"
