@@ -15,6 +15,7 @@ TESTS=\
 	builtins.sh \
 	cache.sh \
 	calculate_duration.sh \
+	clonefs_status.sh \
 	display.sh \
 	do_clone.sh \
 	encode_args.sh \

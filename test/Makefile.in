@@ -477,10 +477,10 @@ EXTRA_DIST = $(TESTS) \
 
 
 # Depend bulk tests on jail setup
-TESTS = builtins.sh cache.sh calculate_duration.sh display.sh \
-	do_clone.sh encode_args.sh getpid.sh getvar.sh gsub.sh \
-	gsub_all.sh globmatch.sh hash_basic.sh is_mount_name.sh \
-	is_mount_name_nullfs.sh list.sh locks.sh \
+TESTS = builtins.sh cache.sh calculate_duration.sh clonefs_status.sh \
+	display.sh do_clone.sh encode_args.sh getpid.sh getvar.sh \
+	gsub.sh gsub_all.sh globmatch.sh hash_basic.sh \
+	is_mount_name.sh is_mount_name_nullfs.sh list.sh locks.sh \
 	locks_critical_section.sh locks_critical_section_nested.sh \
 	locked_mkdir.sh locked_mkdir_waiters.sh \
 	locked_mkdir_waiters_kill.sh locked_mkdir_waiters_all_lose.sh \
@@ -780,6 +780,13 @@ cache.sh.log: cache.sh
 calculate_duration.sh.log: calculate_duration.sh
 	@p='calculate_duration.sh'; \
 	b='calculate_duration.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+clonefs_status.sh.log: clonefs_status.sh
+	@p='clonefs_status.sh'; \
+	b='clonefs_status.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
