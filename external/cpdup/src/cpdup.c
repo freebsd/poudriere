@@ -1150,6 +1150,8 @@ relink:
 		 */
 		if (SrcHost.host == NULL && DstHost.host == NULL) {
 			ssize_t wcnt;
+
+			op = "copy_file_range";
 			do {
 				wcnt = copy_file_range(fd1, NULL, fd2, NULL,
 				    SSIZE_MAX, 0);
