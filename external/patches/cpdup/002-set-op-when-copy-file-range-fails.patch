@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bryan Drewery <bryan@shatow.net>
+Date: Thu, 17 Dec 2026 19:58:39 -0800
+Subject: [PATCH] cpdup: Set op when copy_file_range fails
+
+When copy_file_range(2) failed with an errno that does not fall back to
+read and write, such as ENOSPC or EIO, the error message used op, which
+was never set. cpdup could crash (SIGBUS was seen copying onto a full
+tmpfs) or print garbage, instead of reporting the failed call and errno.
+---
+ external/cpdup/src/cpdup.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git external/cpdup/src/cpdup.c external/cpdup/src/cpdup.c
+index beeeaf88b..0a00b44b4 100644
+--- external/cpdup/src/cpdup.c
++++ external/cpdup/src/cpdup.c
+@@ -1150,6 +1150,8 @@ relink:
+ 		 */
+ 		if (SrcHost.host == NULL && DstHost.host == NULL) {
+ 			ssize_t wcnt;
++
++			op = "copy_file_range";
+ 			do {
+ 				wcnt = copy_file_range(fd1, NULL, fd2, NULL,
+ 				    SSIZE_MAX, 0);
