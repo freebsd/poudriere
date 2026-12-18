@@ -134,6 +134,7 @@ TESTS=\
 	write_atomic-piped.sh \
 	write_atomic_cmp.sh \
 	write_atomic_cmp-piped.sh \
+	zpool_opts.sh \
 	$(JAIL_TESTS)
 
 JAIL_TESTS= \
