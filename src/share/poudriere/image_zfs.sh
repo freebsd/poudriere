@@ -161,12 +161,13 @@ zfs_prepare()
 		compatibility_opt=""
 	fi
 	zpool create \
-		-O mountpoint=/${ZFS_POOL_NAME} \
-		-O canmount=noauto \
-		-O checksum=on \
-		-O compression=on \
-		-O atime=off \
-		${compatibility_opt} \
+		$(zpool_create_opts \
+		    -O mountpoint=/${ZFS_POOL_NAME} \
+		    -O canmount=noauto \
+		    -O checksum=on \
+		    -O compression=on \
+		    -O atime=off \
+		    ${compatibility_opt}) \
 		-t ${zroot} \
 		-R ${WRKDIR}/world ${ZFS_POOL_NAME} /dev/${md} || exit
 	echo " done"

@@ -288,6 +288,8 @@ PKG_QUIET="-q"
 
 : ${PRE_BUILD_SCRIPT:=""}
 : ${POST_BUILD_SCRIPT:=""}
+# Only set from -Z, so that every entry has been validated.
+ZFS_POOL_OPTS=
 
 while getopts "A:bB:c:C:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
 	case "${FLAG}" in
