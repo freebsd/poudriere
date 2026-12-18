@@ -632,4 +632,44 @@ fi
 	rm -f "${TMP}" "${TMP2}"
 }
 
+# Data that looks like an option is only safe after --
+{
+	TMP=$(mktemp -t mapfile) || exit 99
+	TMP2=$(mktemp -t mapfile) || exit 99
+	printf '%s\n' "-n blah" "-- blah" > "${TMP2:?}" || exit 99
+
+	assert_ret 0 mapfile handle "${TMP:?}" "we"
+	assert_ret 0 mapfile_write "${handle:?}" -- "-n blah"
+	assert_ret 0 mapfile_write "${handle:?}" -- "-- blah"
+	assert_ret 0 mapfile_close "${handle:?}"
+	assert_ret 0 diff -u "${TMP2:?}" "${TMP:?}"
+
+	assert_ret 0 mapfile handle "${TMP:?}" "we"
+	echo "-n blah" | assert_ret 0 mapfile_write "${handle:?}"
+	assert 0 "$?" "pipe exit status"
+	echo "-- blah" | assert_ret 0 mapfile_write "${handle:?}"
+	assert 0 "$?" "pipe exit status"
+	assert_ret 0 mapfile_close "${handle:?}"
+	assert_ret 0 diff -u "${TMP2:?}" "${TMP:?}"
+
+	# -n from stdin
+	assert_ret 0 mapfile handle "${TMP:?}" "we"
+	echo "blah" | assert_ret 0 mapfile_write "${handle:?}" -n
+	assert 0 "$?" "pipe exit status"
+	assert_ret 0 mapfile_write "${handle:?}" -- " end"
+	assert_ret 0 mapfile_close "${handle:?}"
+	assert "blah end" "$(cat "${TMP:?}")" "-n from stdin should not add a newline"
+
+	# An unknown option is an error, as in the builtin, and nothing is written
+	assert_ret 0 mapfile handle "${TMP:?}" "we"
+	ret=0
+	(mapfile_write "${handle:?}" -x blah) </dev/null >/dev/null 2>&1 ||
+	    ret="$?"
+	assert_not 0 "${ret:?}" "unknown option should fail"
+	assert_ret 0 mapfile_close "${handle:?}"
+	assert "" "$(cat "${TMP:?}")" "unknown option should write nothing"
+
+	rm -f "${TMP:?}" "${TMP2:?}"
+}
+
 exit 0

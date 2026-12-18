@@ -760,25 +760,25 @@ mapfile_read() {
 
 mapfile_write() {
 	local -; set +x
-	[ $# -ge 1 ] || eargs mapfile_write [-n] handle [data]
+	[ $# -ge 1 ] || eargs mapfile_write handle '[-n]' '[data]'
 	local ret handle fd nflag flag OPTIND=1
 
-	if [ "$#" -eq 1 ]; then
-		ret=0
-		mapfile_tee "$@" || ret="$?"
-		return "${ret}"
-	fi
-
+	handle="${1:?}"
+	shift
 	nflag=
 	while getopts "n" flag; do
 		case "${flag}" in
 		n) nflag=1 ;;
+		*) err "${EX_USAGE:?}" "mapfile_write: Invalid flag ${flag:?}" ;;
 		esac
 	done
 	shift $((OPTIND-1))
-	[ $# -ge 2 ] || eargs mapfile_write [-n] handle data
-	handle="$1"
-	shift
+
+	if [ "$#" -eq 0 ]; then
+		ret=0
+		mapfile_tee ${nflag:+-n} "${handle:?}" || ret="$?"
+		return "${ret:?}"
+	fi
 
 	if [ "${handle}" != "${_mapfile_handle-}" ]; then
 		err 1 "mapfile_write: Handle '${handle}' is not open${_mapfile_handle:+, '${_mapfile_handle}' is}."
@@ -932,7 +932,7 @@ mapfile_tee() {
 	"") return "${ret}" ;;
 	esac
 	for handle in "$@"; do
-		mapfile_write ${nflag:+-n} "${handle}" "${data}" || ret="$?"
+		mapfile_write "${handle:?}" ${nflag:+-n} -- "${data:?}" || ret="$?"
 	done
 	return "${ret}"
 }
