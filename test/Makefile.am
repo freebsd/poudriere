@@ -43,6 +43,7 @@ TESTS=\
 	critical_section_retry_cmdsubst.sh \
 	display.sh \
 	dirname.sh \
+	dirempty.sh \
 	dirwatch.sh \
 	distclean-badorigin.sh \
 	distclean-overlays.sh \

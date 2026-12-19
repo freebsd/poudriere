@@ -2923,8 +2923,15 @@ if ! have_builtin dirempty; then
 dirempty() {
 	[ $# -eq 1 ] || eargs dirempty
 	local dir="$1"
+	local de_glob
 
-	! globmatch "${dir:?}" "*"
+	# Not "." or "..", as the builtin does not count them.
+	for de_glob in "*" ".[!.]*" "..?*"; do
+		if globmatch "${dir:?}" "${de_glob:?}"; then
+			return 1
+		fi
+	done
+	return 0
 }
 fi
 
