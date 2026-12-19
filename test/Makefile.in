@@ -491,8 +491,8 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	builtins-wc.sh cache.sh cache_pipe.sh calculate_duration.sh \
 	clonefs_status.sh count_lines.sh critical_section_inherit.sh \
 	critical_section_retry.sh critical_section_retry_cmdsubst.sh \
-	display.sh dirname.sh dirempty.sh dirwatch.sh \
-	distclean-badorigin.sh distclean-overlays.sh \
+	display.sh dirname.sh dirempty.sh dirempty_unreadable.sh \
+	dirwatch.sh distclean-badorigin.sh distclean-overlays.sh \
 	distclean-smoke.sh do_clone.sh encode_args.sh err.sh \
 	err_catch.sh err_catch_framework.sh err_pipe_delayed.sh \
 	getpid.sh getvar.sh git_get_hash_and_dirty.sh \
@@ -1033,6 +1033,13 @@ dirname.sh.log: dirname.sh
 dirempty.sh.log: dirempty.sh
 	@p='dirempty.sh'; \
 	b='dirempty.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+dirempty_unreadable.sh.log: dirempty_unreadable.sh
+	@p='dirempty_unreadable.sh'; \
+	b='dirempty_unreadable.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

@@ -41,4 +41,20 @@ test_dirempty() {
 	rm -rf "${td_dir:?}"
 }
 
+# A path that is not a directory fails rather than answering "empty", and the
+# shell that called it survives.
+add_test_function test_dirempty_not_a_directory
+test_dirempty_not_a_directory() {
+	local tdnad_dir
+
+	tdnad_dir="$(mktemp -dt dirempty)" || err 99 "mktemp"
+
+	expect_error_on_stderr assert_false dirempty "${tdnad_dir:?}/missing"
+
+	: > "${tdnad_dir:?}/file" || err 99 "touch file"
+	expect_error_on_stderr assert_false dirempty "${tdnad_dir:?}/file"
+
+	rm -rf "${tdnad_dir:?}"
+}
+
 run_test_functions

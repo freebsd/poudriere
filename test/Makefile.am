@@ -44,6 +44,7 @@ TESTS=\
 	display.sh \
 	dirname.sh \
 	dirempty.sh \
+	dirempty_unreadable.sh \
 	dirwatch.sh \
 	distclean-badorigin.sh \
 	distclean-overlays.sh \
