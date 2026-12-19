@@ -17,6 +17,7 @@ TESTS=\
 	calculate_duration.sh \
 	clonefs_status.sh \
 	dirempty.sh \
+	dirempty_unreadable.sh \
 	display.sh \
 	do_clone.sh \
 	encode_args.sh \

@@ -1397,11 +1397,18 @@ _mktemp() {
 }
 
 if [ "$(type dirempty 2>/dev/null)" != "dirempty is a shell builtin" ]; then
+# Succeed if a directory holds nothing but "." and "..".
+# Returns: 1 if the directory holds anything else; 1 with an error, the shell
+#   left running, if the path is not a readable directory
 dirempty() {
 	[ $# -eq 1 ] || eargs dirempty
 	local dir="$1"
 	local de_glob
 
+	if [ ! -d "${dir:?}" ] || [ ! -r "${dir:?}" ]; then
+		msg_error "dirempty: ${dir:?}: Not a readable directory"
+		return 1
+	fi
 	# Not "." or "..", as the builtin does not count them.
 	for de_glob in "*" ".[!.]*" "..?*"; do
 		if globmatch "${dir:?}" "${de_glob:?}"; then
