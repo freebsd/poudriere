@@ -82,6 +82,7 @@ TESTS=\
 	mapfile.sh \
 	mktemp.sh \
 	mount_table.sh \
+	mounts_under.sh \
 	options-badorigin.sh \
 	options-overlays.sh \
 	options-smoke.sh \
