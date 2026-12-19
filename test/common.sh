@@ -387,6 +387,46 @@ skip_unless_root() {
 	esac
 }
 
+# Print the mount points at or under path, longest first, so each comes
+# before the mounts it is under.  It calls none of the fs.sh code that
+# tests check other than mount_table.
+# Returns: nonzero if mount_table fails.
+# Expects: path in the form it was mounted on, with no links or "//": names
+# are matched exactly, so one that is not finds nothing.
+mounts_under() {
+	local -
+	[ $# -eq 1 ] || eargs mounts_under path
+	local mu_path="${1:?}"
+
+	set_pipefail
+	mount_table |
+	    awk -F$'\t' -v path="${mu_path:?}" '
+	    $2 == path || index($2, path "/") == 1 {
+		print length($2) "\t" $2
+	    }' |
+	    sort -rn | cut -f 2-
+}
+
+# Unmount, forced, each mount point at or under path, each before the
+# mounts it is under.  As with mounts_under, no code under test is used,
+# so a test on a tree whose fix is reverted still cleans up.
+umount_under() {
+	[ $# -eq 1 ] || eargs umount_under path
+	local uu_mnt
+
+	mounts_under "${1:?}" | while IFS= read -r uu_mnt; do
+		umount -f "${uu_mnt:?}" || :
+	done
+}
+
+# Make path and mount a tmpfs on it.
+mount_tmpfs_at() {
+	[ $# -eq 1 ] || eargs mount_tmpfs_at path
+
+	mkdir -p "${1:?}" || return
+	mount -t tmpfs tmpfs "${1:?}"
+}
+
 rm() {
 	local arg
 

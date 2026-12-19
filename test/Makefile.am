@@ -37,6 +37,7 @@ TESTS=\
 	make_test_dir.sh \
 	mapfile.sh \
 	mount_table.sh \
+	mounts_under.sh \
 	pkg_version.sh \
 	port_var_fetch.sh \
 	prefix_output.sh \
