@@ -33,7 +33,7 @@ assert_bulk_queue_and_stats
 assert_bulk_build_results
 
 _log_path log || err 99 "Unable to determine logdir"
-assert_ret 0 [ -r "${log:?}/.poudriere.status.01.journal%" ]
+# The crashed build may land on any builder.
 assert_ret 0 \
     grep "crashed:err:build_pkg: FP_BUILD_PKG_ERR_PKGNAME match on foo-" \
-    "${log:?}/.poudriere.status.01.journal%"
+    "${log:?}"/.poudriere.status.*.journal%
