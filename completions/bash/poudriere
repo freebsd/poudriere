@@ -263,6 +263,9 @@ _poudriere()
                     -z)
                         _poudriere_set_list
                         ;;
+                    -Z)
+                        # Free form zpool create options, e.g. '-o ashift=12'.
+                        ;;
                     *)
                         COMPREPLY=($(compgen -W "$(_parse_help poudriere $selected_command)" -X '--' -- "$cur"))
                         ;;

@@ -24,6 +24,95 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+# Validate one -Z argument and append it to ZFS_POOL_OPTS.
+# The argument holds one or more "-o KEY=VAL" or "-O KEY=VAL" pairs,
+# separated by whitespace.
+zpool_opts_add() {
+	[ $# -eq 1 ] || eargs zpool_opts_add opts
+	local opts="$1"
+	local flag kv key val
+	local -
+
+	set -f
+	set -- ${opts}
+	[ $# -gt 0 ] || err 1 "-Z: empty zpool option"
+	while [ $# -gt 0 ]; do
+		flag="$1"
+		case "${flag}" in
+		-o|-O) ;;
+		*)
+			err 1 "-Z: expected -o KEY=VAL or -O KEY=VAL, got '${flag}'"
+			;;
+		esac
+		[ $# -ge 2 ] || err 1 "-Z: missing KEY=VAL after ${flag}"
+		kv="$2"
+		shift 2
+		case "${kv}" in
+		*=*) ;;
+		*) err 1 "-Z: expected KEY=VAL after ${flag}, got '${kv}'" ;;
+		esac
+		key="${kv%%=*}"
+		val="${kv#*=}"
+		case "${key}" in
+		""|[!a-z]*|*[!a-z0-9:+._@-]*)
+			err 1 "-Z: invalid property name in '${flag} ${kv}'"
+			;;
+		esac
+		case "${val}" in
+		""|*[!A-Za-z0-9:+._@/,=-]*)
+			err 1 "-Z: invalid property value in '${flag} ${kv}'"
+			;;
+		esac
+		case " ${ZFS_POOL_OPTS} " in
+		*" ${flag} ${key}="*)
+			err 1 "-Z: property '${flag} ${key}' given more than once"
+			;;
+		esac
+		ZFS_POOL_OPTS="${ZFS_POOL_OPTS:+${ZFS_POOL_OPTS} }${flag} ${kv}"
+	done
+}
+
+# -Z only makes sense for image types that run zpool create.
+zpool_opts_check() {
+	[ $# -eq 1 ] || eargs zpool_opts_check mainmediatype
+	local mainmediatype="$1"
+
+	[ -n "${ZFS_POOL_OPTS}" ] || return 0
+	case "${mainmediatype}" in
+	zfs|zrawdisk) ;;
+	*)
+		err 1 "-Z is only valid with -t zfs or -t zrawdisk"
+		;;
+	esac
+}
+
+# Print the options for zpool create.  Takes the default "-o KEY=VAL"
+# and "-O KEY=VAL" pairs as arguments, drops any that ZFS_POOL_OPTS
+# sets with the same flag and key, and appends ZFS_POOL_OPTS.
+zpool_create_opts() {
+	local flag kv out
+	local -
+
+	set -f
+	out=
+	while [ $# -gt 0 ]; do
+		[ $# -ge 2 ] || eargs zpool_create_opts '[-o|-O KEY=VAL ...]'
+		flag="$1"
+		kv="$2"
+		shift 2
+		case " ${ZFS_POOL_OPTS} " in
+		*" ${flag} ${kv%%=*}="*) continue ;;
+		esac
+		out="${out:+${out} }${flag} ${kv}"
+	done
+	if [ -n "${ZFS_POOL_OPTS}" ]; then
+		out="${out:+${out} }${ZFS_POOL_OPTS}"
+	fi
+	if [ -n "${out}" ]; then
+		echo "${out}"
+	fi
+}
+
 _zfs_writereplicationstream()
 {
 
@@ -72,12 +161,13 @@ zfs_prepare()
 		compatibility_opt=""
 	fi
 	zpool create \
-		-O mountpoint=/${ZFS_POOL_NAME} \
-		-O canmount=noauto \
-		-O checksum=on \
-		-O compression=on \
-		-O atime=off \
-		${compatibility_opt} \
+		$(zpool_create_opts \
+		    -O mountpoint=/${ZFS_POOL_NAME} \
+		    -O canmount=noauto \
+		    -O checksum=on \
+		    -O compression=on \
+		    -O atime=off \
+		    ${compatibility_opt}) \
 		-t ${zroot} \
 		-R ${WRKDIR}/world ${ZFS_POOL_NAME} /dev/${md} || exit
 	echo " done"

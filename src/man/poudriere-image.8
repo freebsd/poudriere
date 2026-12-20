@@ -29,7 +29,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd December 12, 2025
+.Dd December 18, 2026
 .Dt POUDRIERE-IMAGE 8
 .Os
 .Sh NAME
@@ -182,6 +182,42 @@ Size 0 skips the creation of a swap partition.
 This specifies a list of files to exclude from the final image.
 .It Fl z Ar set
 This specifies which SET to use for the build.
+.It Fl Z Ar zpoolopts
+Extra options to pass to
+.Ql Cm zpool create
+when building a
+.Cm zfs
+or
+.Cm zrawdisk
+image.
+.Ar zpoolopts
+is one or more
+.Fl o Ar property Ns = Ns Ar value
+pool properties or
+.Fl O Ar property Ns = Ns Ar value
+root dataset properties, separated by whitespace.
+This flag may be given more than once.
+For example,
+.Fl Z Qq Fl o Cm ashift=12
+creates a pool aligned to 4K sectors.
+.Pp
+A property given here replaces the default that poudriere would use for the
+same flag and property, so
+.Fl Z Qq Fl O Cm compression=zstd
+replaces the default compression setting, and
+.Fl Z Qq Fl o Cm compatibility=...
+replaces the value from
+.Fl C .
+Property names must be lowercase and values may not contain whitespace or
+shell metacharacters.
+Giving the same property twice, or using
+.Fl Z
+with any other image type, is an error.
+See
+.Xr zpoolprops 7
+and
+.Xr zfsprops 7
+for the available properties.
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width "ZFS_BEROOT_NAME"
@@ -209,6 +245,11 @@ Default: default.
 The name of the ZFS pool.
 Defaults to
 .Ev zroot .
+.It Ev ZFS_POOL_OPTS
+The validated
+.Ql Cm zpool create
+options given with
+.Fl Z .
 .It Ev md
 The name of the
 .Xr mdconfig 8
@@ -225,6 +266,12 @@ Any of the following are allowed and will be applied in the order shown:
 .Dl Pa /usr/local/etc/poudriere.d/<jailname>-src.conf
 .Dl Pa /usr/local/etc/poudriere.d/image-<jailname>-src.conf
 .Dl Pa /usr/local/etc/poudriere.d/image-<jailname>-<setname>-src.conf
+.Sh EXAMPLES
+Build a GPT ZFS image for disks with 4K sectors, using zstd compression:
+.Bd -literal -offset indent
+poudriere image -j 14amd64 -t zfs -s 4g \e
+    -Z '-o ashift=12' -Z '-O compression=zstd'
+.Ed
 .Sh SEE ALSO
 .Xr poudriere 8 ,
 .Xr poudriere-bulk 8 ,
