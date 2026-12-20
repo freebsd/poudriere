@@ -240,11 +240,7 @@ findmounts() {
 	local mnt="$1"
 	local childonly="$2"
 
-	# Parse the output into a consistent format that can handle spaces.
-	# libxo support would be nice but is not available in older FreBSD.
-	# mount -p is not a parseable format.
-	mount |
-	    sed -e 's, ([^(]*)$,,' -e 's, on ,'$'\t'',' |
+	mount_table |
 	    awk -F$'\t' -v childonly="${childonly}" -v mnt="${mnt:?}" '\
 	    { dev=$1; path=$2; } \
 	    (path ~ mnt "/") || (!childonly && path == mnt) { \
