@@ -54,6 +54,7 @@ TESTS=\
 	timestamp.sh \
 	tmpdir_unusable.sh \
 	trap_save.sh \
+	umountfs.sh \
 	write_atomic.sh \
 	$(JAIL_TESTS)
 
