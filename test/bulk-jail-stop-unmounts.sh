@@ -8,14 +8,21 @@ skip_unless_root "mounting tmpfs needs root"
 
 _mastermnt MASTERMNT
 SIBLING="${MASTERMNTROOT:?}-2"
+ORPHAN="${MASTERMNTROOT:?}/orphan"
 
 test_cleanup() {
 	umount_under "${MASTERMNTROOT:?}"
+	if [ -d "${ORPHAN:?}" ]; then
+		rmdir "${ORPHAN:?}" "${MASTERMNTROOT:?}" || :
+	fi
 	umount -f "${SIBLING:?}" || :
 	rmdir "${SIBLING:?}" || :
 }
 
 assert_true mount_tmpfs_at "${SIBLING:?}"
+
+# As a failed start or cleanup leaves one; the jail's tmpfs then covers it.
+assert_true mount_tmpfs_at "${ORPHAN:?}"
 
 do_bulk -c -n "${LISTPORTS:?}"
 BULK_RET=$?
