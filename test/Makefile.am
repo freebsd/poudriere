@@ -101,6 +101,7 @@ JAIL_TESTS= \
 	bulk-ignore-listed-dep.sh \
 	bulk-ignore-listed-skipped-dep.sh \
 	bulk-ignore-listed.sh \
+	bulk-jail-stop-unmounts.sh \
 	bulk-no-overlay-specific.sh \
 	bulk-overlay-all.sh \
 	bulk-overlay-specific.sh \
