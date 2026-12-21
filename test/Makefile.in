@@ -489,10 +489,11 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	builtins.sh builtins-cp.sh builtins-cut.sh builtins-mv.sh \
 	builtins-paste.sh builtins-sed.sh builtins-tr.sh \
 	builtins-wc.sh cache.sh cache_pipe.sh calculate_duration.sh \
-	clonefs_status.sh count_lines.sh critical_section_inherit.sh \
-	critical_section_retry.sh critical_section_retry_cmdsubst.sh \
-	display.sh dirname.sh dirempty.sh dirempty_unreadable.sh \
-	dirwatch.sh distclean-badorigin.sh distclean-overlays.sh \
+	clonefs_status.sh count_lines.sh createfs.sh \
+	critical_section_inherit.sh critical_section_retry.sh \
+	critical_section_retry_cmdsubst.sh display.sh dirname.sh \
+	dirempty.sh dirempty_unreadable.sh dirwatch.sh \
+	distclean-badorigin.sh distclean-overlays.sh \
 	distclean-smoke.sh do_clone.sh encode_args.sh err.sh \
 	err_catch.sh err_catch_framework.sh err_pipe_delayed.sh \
 	getpid.sh getvar.sh git_get_hash_and_dirty.sh \
@@ -991,6 +992,13 @@ clonefs_status.sh.log: clonefs_status.sh
 count_lines.sh.log: count_lines.sh
 	@p='count_lines.sh'; \
 	b='count_lines.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+createfs.sh.log: createfs.sh
+	@p='createfs.sh'; \
+	b='createfs.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

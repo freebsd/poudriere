@@ -27,7 +27,7 @@ createfs() {
 	[ $# -eq 3 ] || eargs createfs name mnt fs
 	local name mnt fs
 	name="$1"
-	mnt="$(echo $2 | sed -e "s,//,/,g")"
+	_gsub_all "${2:?}" "//" "/" mnt || return
 	fs="$3"
 
 	case "${NO_ZFS:+set}" in

@@ -38,6 +38,7 @@ TESTS=\
 	calculate_duration.sh \
 	clonefs_status.sh \
 	count_lines.sh \
+	createfs.sh \
 	critical_section_inherit.sh \
 	critical_section_retry.sh \
 	critical_section_retry_cmdsubst.sh \
