@@ -172,6 +172,7 @@ _assert_ret() {
 	_assert "${lineinfo}" "${expected}" "${ret}" "Bad exit status: $@"
 }
 alias assert_ret='_assert_ret "$0:$LINENO"'
+alias assert_true='assert_ret 0'
 
 _assert_ret_not() {
 	local lineinfo="$1"
@@ -184,6 +185,7 @@ _assert_ret_not() {
 	_assert_not "${lineinfo}" "${expected}" "${ret}" "Bad exit status: $@"
 }
 alias assert_ret_not='_assert_ret_not "$0:$LINENO"'
+alias assert_false='assert_ret_not 0'
 
 _assert_out() {
 	local lineinfo="$1"
