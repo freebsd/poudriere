@@ -68,4 +68,34 @@ test_dirempty_readdir_fails() {
 	    1 "${SH:?}" -c 'dirempty "${1:?}"' sh
 }
 
+# The builtin runs in the shell, so a descriptor a failure leaves open
+# stays open for the rest of the shell's run.  Run dirempty twice with func
+# replaced by stub, comparing the shell's open descriptors before and
+# after; exit 2 if they grew, else run it once more for
+# assert_preload_fails to check.  The first two hide stderr: the framework
+# reads an "Error:" at the start of a logged line as unhandled, and the
+# message assert_preload_fails logs must be one line.
+_dirempty_fails_closed() {
+	[ $# -eq 2 ] || eargs _dirempty_fails_closed func stub
+
+	# shellcheck disable=SC2016 # the child shell expands them
+	assert_preload_fails "${1:?}" "${2:?}" 1 "${SH:?}" -c '
+	    FDS="$(env -u LD_PRELOAD procstat -f $$ | wc -l)"
+	    dirempty "${1:?}" 2>/dev/null
+	    dirempty "${1:?}" 2>/dev/null
+	    case "$(env -u LD_PRELOAD procstat -f $$ | wc -l)" in
+	    "${FDS:?}") ;;
+	    *) echo "dirempty left descriptors open" >&2; exit 2 ;;
+	    esac
+	    dirempty "${1:?}"' sh
+}
+
+add_test_function test_dirempty_fails_closed
+test_dirempty_fails_closed() {
+	_dirempty_fails_closed fdopendir \
+	    'DIR *fdopendir(int fd) { (void)fd; errno = ENOMEM; return (NULL); }'
+	_dirempty_fails_closed readdir \
+	    'struct dirent *readdir(DIR *d) { (void)d; errno = EIO; return (NULL); }'
+}
+
 run_test_functions

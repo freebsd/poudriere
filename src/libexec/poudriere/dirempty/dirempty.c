@@ -32,6 +32,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <err.h>
+#include <unistd.h>
 
 #ifdef SHELL
 #define main diremptycmd
@@ -39,6 +40,7 @@
 #include "helpers.h"
 #endif
 
+/* Closes fd on every path, as err() does not return to the caller. */
 static bool
 dir_empty_fd(int fd)
 {
@@ -51,10 +53,12 @@ dir_empty_fd(int fd)
 	INTOFF;
 #endif
 	if ((d = fdopendir(fd)) == NULL) {
+		serrno = errno;
+		(void)close(fd);
 #ifdef SHELL
 		INTON;
 #endif
-		err(EXIT_FAILURE, "fdopendir()");
+		errc(EXIT_FAILURE, serrno, "fdopendir()");
 	}
 
 	errno = 0;
@@ -67,7 +71,7 @@ dir_empty_fd(int fd)
 		break;
 	}
 	serrno = errno;
-	fdclosedir(d);
+	closedir(d);
 #ifdef SHELL
 	INTON;
 #endif
@@ -94,7 +98,6 @@ dir_empty(const char *path)
 	}
 	ret = dir_empty_fd(fd);
 #ifdef SHELL
-	close(fd);
 	INTON;
 #endif
 	return (ret);
