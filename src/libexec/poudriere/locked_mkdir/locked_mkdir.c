@@ -302,6 +302,7 @@ main(int argc, char **argv)
 	pid_t writepid, lockpid;
 #ifdef SHELL
 	int ret, serrno, sig;
+	struct timespec deadline, now;
 
 	dirfd = -1;
 	lockfd = -1;
@@ -412,6 +413,11 @@ retry:
 
 	timeout.tv_sec = waitsec;
 	timeout.tv_nsec = 0;
+#ifdef SHELL
+	/* clock_gettime(2) fails only for a bad clock or timespec. */
+	(void)clock_gettime(CLOCK_MONOTONIC, &deadline);
+	deadline.tv_sec += waitsec;
+#endif
 
 	if ((kq = kqueue()) == -1) {
 #ifdef SHELL
@@ -444,6 +450,11 @@ retry_kevent:
 		    serrno == EINTR) {
 			sig = pendingsig;
 			if (sig == 0) {
+				/* Wait only for what is left of the limit. */
+				(void)clock_gettime(CLOCK_MONOTONIC, &now);
+				timespecsub(&deadline, &now, &timeout);
+				if (timeout.tv_sec < 0)
+					timespecclear(&timeout);
 				goto retry_kevent;
 			}
 			ret = 128 + sig;

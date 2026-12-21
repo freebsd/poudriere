@@ -73,6 +73,7 @@ TESTS=\
 	jobs.sh \
 	list.sh \
 	locked_mkdir.sh \
+	locked_mkdir_sigquit.sh \
 	locked_mkdir_waiters.sh \
 	locked_mkdir_waiters_all_lose.sh \
 	locked_mkdir_waiters_kill.sh \
