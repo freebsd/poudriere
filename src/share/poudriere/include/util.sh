@@ -278,6 +278,24 @@ decrvar() {
 	setvar "${decv_var}" "$((decv_value - decv_diff))"
 }
 
+# Set var to dir as realpath(1) resolves it or, where realpath fails, such
+# as for a dir that does not exist, to dir with each "//" squeezed; either
+# way ending in one "/".
+# Returns: nonzero if _gsub_all or setvar fails.
+_relpath_resolve() {
+	local -; set +x
+	[ $# -eq 2 ] || eargs _relpath_resolve dir var
+	local _rr_dir="${1:?}"
+	local _rr_var="${2:?}"
+	local _rr_abs
+
+	if ! critical_retry_cmdsubst _rr_abs \
+	    "\$(realpath -q \"\${_rr_dir:?}\")"; then
+		_gsub_all "${_rr_dir:?}" "//" "/" _rr_abs || return
+	fi
+	setvar "${_rr_var:?}" "${_rr_abs%/}/"
+}
+
 # Given 2 directories, make both of them relative to their
 # common directory.
 # $1 = _relpath_common = common directory

@@ -114,6 +114,7 @@ TESTS=\
 	readlines.sh \
 	relpath.sh \
 	relpath_common.sh \
+	relpath_resolve.sh \
 	remove_many.sh \
 	remove_many_file.sh \
 	remove_many_pipe.sh \
