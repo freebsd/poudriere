@@ -2924,23 +2924,28 @@ dirempty() {
 	[ $# -eq 1 ] || eargs dirempty
 	local dir="$1"
 
-	! globmatch "${dir}/*"
+	! globmatch "${dir:?}" "*"
 }
 fi
 
+# Succeed if pattern, a glob, matches a name in dir, which is taken as it
+# is, not as a pattern.
 globmatch() {
-	[ $# -eq 1 ] || eargs globmatch glob
-	local glob="$1"
-	local match
+	[ $# -eq 2 ] || eargs globmatch dir pattern
+	local gm_dir="${1:?}"
+	local gm_pat="${2:?}"
+	local gm_match IFS
 
-	case "${glob}" in
+	case "${gm_pat:?}" in
 	*"*"*|*"?"*|*"["*) ;;
-	*) err "${EX_DATAERR}" "globmatch: '${glob}' is not a glob" ;;
+	*) err "${EX_DATAERR:-65}" "globmatch: '${gm_pat:?}' is not a glob" ;;
 	esac
 
-	for match in ${glob}; do
-		case "${match}" in
-		"${glob}") return 1 ;;
+	# Expand only the pattern, and split nothing.
+	IFS=
+	for gm_match in "${gm_dir:?}"/${gm_pat:?}; do
+		case "${gm_match?}" in
+		"${gm_dir:?}/${gm_pat:?}") return 1 ;;
 		esac
 		return 0
 	done
