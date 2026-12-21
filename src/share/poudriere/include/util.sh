@@ -325,14 +325,8 @@ _relpath_common() {
 		fi
 		;;
 	esac
-	# shellcheck disable=SC2001
-	critical_retry_cmdsubst _rc_dir1 \
-		"\$(realpath -q '${1}' || echo '${1}' | sed -e 's,//*,/,g')"
-	_rc_dir1="${_rc_dir1%/}/"
-	# shellcheck disable=SC2001
-	critical_retry_cmdsubst _rc_dir2 \
-		"\$(realpath -q '${2}' || echo '${2}' | sed -e 's,//*,/,g')"
-	_rc_dir2="${_rc_dir2%/}/"
+	_relpath_resolve "${1:?}" _rc_dir1 || return
+	_relpath_resolve "${2:?}" _rc_dir2 || return
 	if [ "${#_rc_dir1}" -ge "${#_rc_dir2}" ]; then
 		_rc_common="${_rc_dir1}"
 		_rc_other="${_rc_dir2}"
