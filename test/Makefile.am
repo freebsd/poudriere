@@ -11,6 +11,10 @@ EXTRA_DIST= $(TESTS) \
 	    common.sh \
 	    prep.sh \
 	    runtest.sh
+
+XFAIL_TESTS= \
+	tmpdir_leftover.sh
+
 TESTS=\
 	builtins.sh \
 	cache.sh \
@@ -56,6 +60,7 @@ TESTS=\
 	test_contexts_expand.sh \
 	timespec.sh \
 	timestamp.sh \
+	tmpdir_leftover.sh \
 	tmpdir_unusable.sh \
 	trap_save.sh \
 	umountfs.sh \

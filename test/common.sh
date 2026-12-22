@@ -70,6 +70,8 @@ if [ ${_DID_TMPDIR:-0} -eq 0 ]; then
 	POUDRIERE_TMPDIR="${TMPDIR}"
 	cd "${POUDRIERE_TMPDIR}"
 	echo "TMPDIR: ${POUDRIERE_TMPDIR}" >&2
+	# Only the test itself may ask cleanup() to remove its leftovers.
+	unset TEST_RM_LEFTOVER_TMPDIR
 fi
 
 : ${VERBOSE:=1}
@@ -638,7 +640,8 @@ get_test_context() {
 }
 
 # The test's exit handler, run on every exit: runs test_cleanup, then fails
-# the test when POUDRIERE_TMPDIR is not empty, else removes it.
+# the test when POUDRIERE_TMPDIR is not empty, and removes it when it is
+# empty or the test set TEST_RM_LEFTOVER_TMPDIR=1.
 cleanup() {
 	ret="$?"
 	if [ -n "${OVERLAYSDIR}" ]; then
@@ -669,6 +672,9 @@ cleanup() {
 			find "${POUDRIERE_TMPDIR:?}" -ls >&2
 			case "${EXITVAL:-0}" in
 			0) ret=1 ;;
+			esac
+			case "${TEST_RM_LEFTOVER_TMPDIR:-0}" in
+			1) rm -rf "${POUDRIERE_TMPDIR:?}" || ret=99 ;;
 			esac
 		else
 			rm -rf "${POUDRIERE_TMPDIR:?}"
