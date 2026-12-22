@@ -160,6 +160,83 @@ _assert_list() {
 }
 alias assert_list='_assert_list "$0:$LINENO"'
 
+_assert_failure() {
+	[ "$#" -eq 0 ] || eargs _assert_failure
+
+	EXITVAL=$((${EXITVAL:-0} + 1))
+	if [ "${ASSERT_CONTINUE:-0}" -eq 1 ]; then
+		return 1
+	else
+		exit "${EXITVAL}"
+	fi
+}
+alias assert_failure='_assert_failure; return'
+
+_assert_file() {
+	[ "$#" -ge 4 ] || eargs assert_file 'expected-file|-' 'have-file'
+	local -; set +x +e +u
+	local lineinfo="$1"
+	local unordered="$2"
+	local expected="$3"
+	local have="$4"
+	local reason="${5-}"
+	local ret=0
+	local havetmp havesave expectedtmp expectedsave
+
+	if [ ! -r "${have}" ]; then
+		aecho FAIL "${lineinfo}" "Have file is missing? ${have}"
+		assert_failure
+	fi
+
+	case "${expected}" in
+	-)
+		expected=$(mktemp -ut assert_file.expected)
+		cat | grep -v '^#' > "${expected}"
+		;;
+	esac
+
+	if [ "${unordered}" -eq 1 ]; then
+		havetmp=$(mktemp -ut have)
+		sort -o "${havetmp}" "${have}"
+		havesave="${have}"
+		have="${havetmp}"
+		expectedtmp=$(mktemp -ut expected)
+		sort -o "${expectedtmp}" "${expected}"
+		expectedsave="${expected}"
+		expected="${expectedtmp}"
+	fi
+
+	aecho TEST "${lineinfo}" "diff -u '${expected}' '${have}'"
+	cmp -s "${have}" "${expected}" || ret=$?
+	reason="${reason:+${reason} -}
+HAVE:
+$(cat -nvet "${have}")
+EXPECTED:
+$(cat -nvet "${expected}")"
+	if [ "${ret}" -ne 0 ]; then
+		aecho FAIL "${lineinfo}" "${reason}"
+		diff -u "${expected}" "${have}" | cat -vet >&${REDIRECTED_STDERR_FD:-2}
+		if [ "${unordered}" -eq 1 ]; then
+			rm -f "${havetmp}" "${expectedtmp}"
+			have="${havesave}"
+			expected="${expectedsave}"
+		fi
+		assert_failure
+	else
+		if [ "${unordered}" -eq 1 ]; then
+			rm -f "${havetmp}" "${expectedtmp}"
+			have="${havesave}"
+			expected="${expectedsave}"
+		fi
+		aecho OK "${lineinfo}"
+		rm -f "${have}" "${expected}"
+	fi
+}
+# shellcheck disable=SC2142 # $0 is the test file where the alias is used
+alias assert_file='_assert_file "$0:${LINENO}" 0'
+# shellcheck disable=SC2142 # $0 is the test file where the alias is used
+alias assert_file_unordered='_assert_file "$0:${LINENO}" 1'
+
 
 _assert_ret() {
 	local lineinfo="$1"
@@ -247,6 +324,194 @@ if ! type err >/dev/null 2>&1; then
 	alias err=_err
 fi
 
+expand_test_contexts() {
+	[ "$#" -eq 1 ] || eargs expand_test_contexts test_contexts_file
+	local test_contexts_file="$1"
+
+	case "${test_contexts_file}" in
+	-) unset test_contexts_file ;;
+	esac
+	cat ${test_contexts_file:+"${test_contexts_file}"} | awk '
+	function nest(varidx, nestlevel, combostr, n, i, pvar) {
+		pvar = varsd[varidx]
+		if (combostr && varidx == varn && nestlevel == varn) {
+			print combostr
+			return
+		}
+
+		for (n = varidx + 1; n <= varn; n++) {
+			for (i = 0; i < combocount[pvar]; i++) {
+				nest(n, nestlevel + 1, combostr ? (combostr " " combos[pvar, i]) : combos[pvar, i])
+			}
+		}
+	}
+	BEGIN {
+		varn = 0
+	}
+	/^#/ { next }
+	{
+		var = $1
+		varsd[varn] = var
+		varn++
+		combosidx = 0
+		for (i = 2; i <= NF; i++) {
+			if ($i ~ /^".*"$/) {
+				value = substr($i, 2, length($i) - 2)
+			} else if ($i ~ /^"/) {
+				value = substr($i, 2, length($i) - 1)
+				while (i != NF) {
+					i++
+					if ($i ~ /"$/) {
+						value = value FS substr($i, 1,
+						    length($i) - 1)
+						    break
+					} else {
+						value = value FS $i
+					}
+				}
+			} else {
+				value = $i
+			}
+			combos[var, combosidx] = sprintf("%s=\"%s\";", var, value)
+			combosidx++
+		}
+		combocount[var] = combosidx
+	}
+	END {
+		nest(0, 0)
+	}
+	'
+}
+
+# set_test_contexts setup_str teardown_str <<env matrix
+set_test_contexts() {
+	[ "$#" -eq 3 ] || eargs set_test_contexts env_file setup_str teardown_str
+	TEST_CONTEXTS="${1}"
+	TEST_SETUP="${2}"
+	TEST_TEARDOWN="${3}"
+	local func_var func
+
+	case "${TEST_CONTEXTS}" in
+	-)
+		TEST_CONTEXTS="$(mktemp -ut test_contexts)"
+		expand_test_contexts - > "${TEST_CONTEXTS}" ||
+		    err "${EX_DATAERR}" "Failed to expand test contexts"
+		if [ ! -s "${TEST_CONTEXTS}" ]; then
+			# If somehow no data is expanded we need at least 1
+			# test case.
+			echo ":" > "${TEST_CONTEXTS}"
+		fi
+		;;
+	*)
+		if [ ! -r "${TEST_CONTEXTS}" ]; then
+			err "${EX_USAGE}" "set_test_contexts: test_context file unreadable: ${TEST_CONTEXTS}"
+		fi
+		;;
+	esac
+	for func_var in TEST_SETUP TEST_TEARDOWN; do
+		getvar "${func_var}" func || func=
+		case "${func:+set}" in
+		set)
+			if ! type "${func}" >/dev/null 2>&1; then
+				err "${EX_USAGE}" "set_test_contexts: ${func_var} '${func}' missing"
+			fi
+			;;
+		esac
+
+	done
+	TEST_CONTEXTS_TOTAL="$(grep -v '^#' "${TEST_CONTEXTS}" | wc -l)"
+	TEST_CONTEXTS_TOTAL="${TEST_CONTEXTS_TOTAL##* }"
+	: ${ASSERT_CONTINUE:=0}
+	case "${TEST_CONTEXTS_NUM_CHECK:+set}" in
+	set)
+		echo "${TEST_CONTEXTS_TOTAL}"
+		_DID_ASSERTS=1
+		exit 0
+		;;
+	esac
+}
+
+_get_next_context() {
+	unset TEST_CONTEXT
+	case "${TEST_CONTEXTS_DATA+set}" in
+	set)
+		if [ "${TEST_CONTEXT_RAN:-0}" -eq 1 ]; then
+			if [ -n "${TEST_TEARDOWN-}" ]; then
+				msg "Running teardown: ${TEST_TEARDOWN}" >&${REDIRECTED_STDERR_FD:-2}
+				eval ${TEST_TEARDOWN} >&${REDIRECTED_STDERR_FD:-2}
+			fi
+			TEST_CONTEXT_RAN=0
+		fi
+		;;
+	*)
+		case "${TEST_NUMS:+set}" in
+		set)
+			msg "Only testing contexts: ${TEST_NUMS}" >&${REDIRECTED_STDERR_FD:-2}
+			;;
+		esac
+		TEST_CONTEXT_NUM=0
+		msg "Opening: ${TEST_CONTEXTS}" >&${REDIRECTED_STDERR_FD:-2}
+		TEST_CONTEXTS_DATA=
+		TEST_CONTEXTS_LINENO=0
+		while IFS= mapfile_read_loop "${TEST_CONTEXTS}" _line; do
+			hash_set TEST_CONTEXTS_DATA "${TEST_CONTEXTS_LINENO}" \
+			    "${_line}"
+			TEST_CONTEXTS_LINENO="$((TEST_CONTEXTS_LINENO + 1))"
+		done
+		TEST_CONTEXTS_LINENO=0
+		;;
+	esac
+	while :; do
+		if ! hash_get TEST_CONTEXTS_DATA "${TEST_CONTEXTS_LINENO}" \
+		    TEST_CONTEXT; then
+			unset IFS
+			unset TEST_CONTEXT
+			unset TEST_CONTEXT_NUM
+			unset TEST_CONTEXTS_LINENO
+			TEST_CONTEXTS_DATA=
+			unset TEST_CONTEXTS_TOTAL
+			unset TEST_CONTEXT_PROGRESS
+			unset TEST_CONTEXT_RAN
+			return 1
+		fi
+		TEST_CONTEXTS_LINENO="$((TEST_CONTEXTS_LINENO + 1))"
+		case "${TEST_CONTEXT}" in
+		"#"*) continue ;;
+		esac
+		break
+	done
+	TEST_CONTEXT_NUM=$((TEST_CONTEXT_NUM + 1))
+	TEST_CONTEXT_PROGRESS="${TEST_CONTEXT_NUM}/${TEST_CONTEXTS_TOTAL}"
+}
+
+get_test_context() {
+	local IFS _line
+	local -
+
+	case "${TEST_CONTEXTS-}" in
+	"")
+		err "${EX_USAGE}" "Must call set_test_contexts with env to set"
+		;;
+	esac
+	while :; do
+		_get_next_context || return
+		case " ${TEST_NUMS-null} " in
+		" null ") ;;
+		*" ${TEST_CONTEXT_NUM} "*) ;;
+		*) continue ;;
+		esac
+		break
+	done
+	msg "Testing context ${TEST_CONTEXT_PROGRESS} with ${TEST_CONTEXT}" >&${REDIRECTED_STDERR_FD:-2}
+	set -o noglob
+	eval ${TEST_CONTEXT}
+	if [ -n "${TEST_SETUP-}" ]; then
+		msg "Running setup: ${TEST_SETUP}" >&${REDIRECTED_STDERR_FD:-2}
+		eval ${TEST_SETUP} >&${REDIRECTED_STDERR_FD:-2}
+	fi
+	TEST_CONTEXT_RAN=1
+}
+
 cleanup() {
 	# Avoid recursively cleaning up here
 	trap - EXIT SIGTERM
@@ -255,6 +520,11 @@ cleanup() {
 	# Ignore SIGINT while cleaning up
 	trap '' SIGINT
 	trap '' SIGHUP
+	case "${TEST_CONTEXTS:+set}" in
+	set)
+		rm -f "${TEST_CONTEXTS}"
+		;;
+	esac
 	msg_dev "cleanup($1)" >&2
 	kill_jobs
 	msg_dev "exit()" >&2

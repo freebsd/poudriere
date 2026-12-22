@@ -41,6 +41,8 @@ TESTS=\
 	relpath_common.sh \
 	shash_basic.sh \
 	stripansi.sh \
+	test_contexts.sh \
+	test_contexts_expand.sh \
 	timespec.sh \
 	timestamp.sh \
 	tmpdir_unusable.sh \
