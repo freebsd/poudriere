@@ -18,7 +18,8 @@ EXTRA_DIST= $(TESTS) \
 XFAIL_TESTS= \
 	distclean-overlays.sh \
 	err.sh \
-	options-overlays.sh
+	options-overlays.sh \
+	tmpdir_leftover.sh
 
 TESTS=\
 	adjust_timeout.sh \
@@ -140,6 +141,7 @@ TESTS=\
 	timeout.sh \
 	timespec.sh \
 	timestamp.sh \
+	tmpdir_leftover.sh \
 	tmpdir_unusable.sh \
 	trap_ignore_block.sh \
 	trap_save.sh \
