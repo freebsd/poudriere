@@ -280,6 +280,40 @@ _assert_ret_not() {
 alias assert_ret_not='_assert_ret_not "$0:$LINENO"'
 alias assert_false='assert_ret_not 0'
 
+# Assert that a command fails as it should when func, a libc function it
+# calls, fails: stub, the C line that defines func, replaces it through
+# LD_PRELOAD.  It stands in for failures a real directory does not
+# produce.  The command gets an empty directory as its last argument, and
+# must exit want_status with func named on stderr.
+assert_preload_fails() {
+	[ $# -ge 4 ] || eargs assert_preload_fails func stub want_status \
+	    command '[args...]'
+	local apf_func="${1:?}"
+	local apf_stub="${2:?}"
+	local apf_want="${3:?}"
+	local apf_tmp apf_err apf_ret
+	shift 3
+
+	apf_tmp="$(mktemp -dt preload)" || err 99 "mktemp"
+	cat > "${apf_tmp:?}/stub.c" <<-EOF || err 99 "write ${apf_tmp:?}/stub.c"
+	#include <dirent.h>
+	#include <errno.h>
+	${apf_stub:?}
+	EOF
+	assert_ret 0 cc -shared -fPIC -o "${apf_tmp:?}/stub.so" \
+	    "${apf_tmp:?}/stub.c"
+	mkdir "${apf_tmp:?}/dir" || err 99 "mkdir ${apf_tmp:?}/dir"
+	# A preload that fails to load also exits nonzero, so the message
+	# naming func proves the stub was used.
+	apf_err="$(env LD_PRELOAD="${apf_tmp:?}/stub.so" \
+	    "$@" "${apf_tmp:?}/dir" 2>&1)"
+	apf_ret=$?
+	assert "${apf_want:?}" "${apf_ret:?}" "$* exit status"
+	printf '%s\n' "${apf_err?}" | grep -qF "${apf_func:?}"
+	assert 0 "$?" "$* stderr: ${apf_err?}"
+	rm -rf "${apf_tmp:?}"
+}
+
 _assert_out() {
 	local lineinfo="${1:?}"
 	local expected_ret="${2:?}"
