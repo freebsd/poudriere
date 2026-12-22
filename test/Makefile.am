@@ -16,6 +16,7 @@ TESTS=\
 	cache.sh \
 	calculate_duration.sh \
 	clonefs_status.sh \
+	createfs.sh \
 	dirempty.sh \
 	dirempty_unreadable.sh \
 	display.sh \

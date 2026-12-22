@@ -27,7 +27,7 @@ createfs() {
 	[ $# -ne 3 ] && eargs createfs name mnt fs
 	local name mnt fs
 	name=$1
-	mnt=$(echo $2 | sed -e "s,//,/,g")
+	_gsub_all "${2:?}" "//" "/" mnt || return
 	fs=$3
 
 	[ -z "${NO_ZFS}" ] || fs=none
@@ -37,7 +37,7 @@ createfs() {
 		if ! zfs create -p \
 			-o compression=on \
 			-o atime=off \
-			-o mountpoint=${mnt} ${fs}; then
+			-o mountpoint="${mnt:?}" "${fs:?}"; then
 			echo " fail"
 			err 1 "Failed to create FS ${fs}"
 		fi
