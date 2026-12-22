@@ -281,12 +281,17 @@ alias assert_ret_not='_assert_ret_not "$0:$LINENO"'
 alias assert_false='assert_ret_not 0'
 
 _assert_out() {
-	local lineinfo="$1"
-	local expected="$2"
-	shift 2
-	local out
+	local lineinfo="${1:?}"
+	local expected_ret="${2:?}"
+	local expected="${3?}"
+	shift 3
+	local out ret
 
-        _assert "${lineinfo}" "${expected}" "$("$@")" "Bad output: $@"
+	ret=0
+	out="$("$@")" || ret=$?
+	_assert "${lineinfo:?}" "${expected_ret:?}" "${ret:?}" \
+	    "Bad exit status: $*"
+	_assert "${lineinfo:?}" "${expected?}" "${out?}" "Bad output: $*"
 }
 alias assert_out='_assert_out "$0:$LINENO"'
 
