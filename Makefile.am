@@ -33,6 +33,7 @@ examplesdir= $(datadir)/examples/$(PACKAGE_NAME)
 
 EXTRA_DIST=	\
 		src/bin/poudriere.in \
+		.shellcheckrc \
 		test-ports/
 
 dist_bin_SCRIPTS=	poudriere

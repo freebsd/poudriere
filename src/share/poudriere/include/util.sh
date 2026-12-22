@@ -595,7 +595,7 @@ cd() {
 		;;
 	esac
 	critical_end
-	return ${ret}
+	return "${ret:?}"
 }
 
 if ! have_builtin unlink; then
@@ -754,7 +754,7 @@ critical_start() {
 	local sig saved_trap caught_sig
 
 	_CRITSNEST=$((${_CRITSNEST:-0} + 1))
-	if [ ${_CRITSNEST} -gt 1 ]; then
+	if [ "${_CRITSNEST:?}" -gt 1 ]; then
 		return 0
 	fi
 
@@ -955,7 +955,7 @@ read_line() {
 	rl_reads=0
 
 	# Read until a full line is returned.
-	until [ ${rl_reads} -eq ${rl_max_reads} ] || \
+	until [ "${rl_reads:?}" -eq "${rl_max_reads:?}" ] || \
 	    IFS= read -t 1 -r rl_line < "${rl_file}"; do
 		sleep 0.1
 		rl_reads=$((rl_reads + 1))
@@ -1254,7 +1254,6 @@ _alarm_job() {
 	kill -ALRM "${parentpid:?}"
 }
 
-# shellcheck disable=SC2120
 _alarm_cleanup() {
 	[ $# -eq 0 ] || eargs _alarm_cleanup
 	local _gotalrm
@@ -2370,7 +2369,7 @@ prefix_stderr() {
 	exec 2>&4 4>&-
 	timed_wait_and_kill_job 5 "%${prefix_job}" || :
 
-	return ${ret}
+	return "${ret:?}"
 }
 
 prefix_stdout() {
@@ -2422,7 +2421,7 @@ prefix_stdout() {
 	exec 1>&3 3>&-
 	timed_wait_and_kill_job 5 "%${prefix_job}" || :
 
-	return ${ret}
+	return "${ret:?}"
 }
 
 prefix_output() {
@@ -2481,7 +2480,7 @@ prefix_output() {
 	exec 1>&3 3>&- 2>&4 4>&-
 	timed_wait_and_kill_job 5 "%${prefix_job}" || :
 
-	return ${ret}
+	return "${ret:?}"
 }
 
 timespecsub() {

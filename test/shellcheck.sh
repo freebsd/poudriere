@@ -34,5 +34,5 @@ while get_test_context; do
 		exp=assert_false
 		;;
 	esac
-	"${exp}" shellcheck -s ksh --norc "${BASEDIR:?}${FILE:?}"
+	"${exp:?}" shellcheck "${BASEDIR:?}${FILE:?}"
 done
