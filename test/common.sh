@@ -528,6 +528,8 @@ get_test_context() {
 	TEST_CONTEXT_RAN=1
 }
 
+# The test's exit handler, run on every exit: runs test_cleanup, then fails
+# the test when POUDRIERE_TMPDIR is not empty, else removes it.
 cleanup() {
 	ret="$?"
 	if [ -n "${OVERLAYSDIR}" ]; then
@@ -550,18 +552,20 @@ cleanup() {
 	esac
 	msg_dev "cleanup($1)" >&2
 	kill_jobs
-	if [ ${_DID_TMPDIR:-0} -eq 1 ] && \
-	    [ "${TMPDIR%%/poudriere/test/*}" != "${TMPDIR}" ]; then
-		if [ -d "${TMPDIR}" ] && ! dirempty "${TMPDIR}"; then
-			echo "${TMPDIR} was not empty on exit!" >&2
-			find "${TMPDIR}" -ls >&2
+	case "${_DID_TMPDIR:-0}:${POUDRIERE_TMPDIR-}" in
+	1:*/poudriere/test/*)
+		if [ -d "${POUDRIERE_TMPDIR:?}" ] &&
+		    ! dirempty "${POUDRIERE_TMPDIR:?}"; then
+			echo "${POUDRIERE_TMPDIR:?} was not empty on exit!" >&2
+			find "${POUDRIERE_TMPDIR:?}" -ls >&2
 			case "${EXITVAL:-0}" in
 			0) ret=1 ;;
 			esac
 		else
-			rm -rf "${TMPDIR}"
+			rm -rf "${POUDRIERE_TMPDIR:?}"
 		fi
-	fi
+		;;
+	esac
 	case "${ret}" in
 	0) ret="${EXITVAL:-0}" ;;
 	esac
