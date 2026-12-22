@@ -16,6 +16,7 @@ TESTS=\
 	cache.sh \
 	calculate_duration.sh \
 	clonefs_status.sh \
+	dirempty.sh \
 	display.sh \
 	do_clone.sh \
 	encode_args.sh \
