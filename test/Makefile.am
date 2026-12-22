@@ -24,6 +24,8 @@ TESTS=\
 	gsub_all.sh \
 	globmatch.sh \
 	hash_basic.sh \
+	is_mount_name.sh \
+	is_mount_name_nullfs.sh \
 	list.sh \
 	locks.sh \
 	locks_critical_section.sh \
@@ -34,6 +36,7 @@ TESTS=\
 	locked_mkdir_waiters_all_lose.sh \
 	make_test_dir.sh \
 	mapfile.sh \
+	mount_table.sh \
 	pkg_version.sh \
 	port_var_fetch.sh \
 	prefix_output.sh \

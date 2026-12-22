@@ -11,6 +11,7 @@ _gsubcmd -n		_gsub
 _gsub_allcmd -n	_gsub_all
 gsubcmd -n		gsub
 gsub_allcmd -n	gsub_all
+is_mount_namecmd -n	is_mount_name
 issetvarcmd -n		issetvar
 locked_mkdircmd		locked_mkdir
 mapfilecmd -n		mapfile

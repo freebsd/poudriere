@@ -237,6 +237,7 @@ sh_SOURCES+=		\
 			src/poudriere-sh/builtins-poudriere.def \
 			src/poudriere-sh/helpers.c \
 			src/poudriere-sh/helpers.h \
+			src/poudriere-sh/is_mount_name.c \
 			src/poudriere-sh/mapfile.c \
 			src/poudriere-sh/mkdir.c \
 			src/poudriere-sh/mkfifo.c \
