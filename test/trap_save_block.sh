@@ -2,6 +2,9 @@ set -e
 . ./common.sh
 set +e
 
+# The trap listings compared below hold only this test's traps; the
+# harness's go back at the end so cleanup() runs on exit.
+harness_traps="$(trap)"
 trap - INT
 trap - EXIT
 trap - PIPE
@@ -127,7 +130,7 @@ assert_traps "${ORIGINAL}" "initial traps should match"
 }
 
 assert_traps "${ORIGINAL}" "restored traps should match"
-trap '' EXIT
+assert_true eval "${harness_traps:?}"
 trap '' HUP
 trap '' INT
 trap '' TERM
