@@ -75,6 +75,7 @@ TESTS=\
 	locks_critical_section.sh \
 	locks_critical_section_nested.sh \
 	logging.sh \
+	make_test_dir.sh \
 	mapfile.sh \
 	mktemp.sh \
 	options-badorigin.sh \

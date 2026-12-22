@@ -259,6 +259,21 @@ wait_for_file() {
 	done
 }
 
+# Make a scratch directory in POUDRIERE_TMPDIR, named from prefix, and set
+# the variable to its real path, the form mount_table prints.
+# Returns: nonzero if it cannot be made.
+make_test_dir() {
+	[ $# -eq 2 ] || eargs make_test_dir prefix var_return
+	local mtd_prefix="${1:?}"
+	local mtd_var="${2:?}"
+	local mtd_dir
+
+	mtd_dir="$(mktemp -d "${POUDRIERE_TMPDIR:?}/${mtd_prefix:?}.XXXXXXXX")" ||
+	    return
+	mtd_dir="$(realpath "${mtd_dir:?}")" || return
+	setvar "${mtd_var:?}" "${mtd_dir:?}"
+}
+
 : "${READY_FILE:=condchan}"
 cond_timedwait() {
 	local maxtime_orig="$1"
