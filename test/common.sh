@@ -890,6 +890,8 @@ clean_allowed_tmpfiles() {
 	    \) -delete
 }
 
+# The test's exit handler, run on every exit: runs test_cleanup, then fails
+# the test when POUDRIERE_TMPDIR is not empty, else removes it.
 cleanup() {
 	ret="$?"
 	msg "Cleaning up" >&"${REDIRECTED_STDERR_FD:-2}"
@@ -922,13 +924,14 @@ cleanup() {
 		;;
 	esac
 	kill_all_jobs 20
-	if [ ${_DID_TMPDIR:-0} -eq 1 ] && \
-	    [ "${TMPDIR%%/poudriere/test/*}" != "${TMPDIR}" ]; then
+	case "${_DID_TMPDIR:-0}:${POUDRIERE_TMPDIR-}" in
+	1:*/poudriere/test/*)
 		clean_allowed_tmpfiles
-		if [ -d "${TMPDIR}" ] && ! dirempty "${TMPDIR}"; then
-			echo "${TMPDIR} was not empty on exit!" >&2
+		if [ -d "${POUDRIERE_TMPDIR:?}" ] &&
+		    ! dirempty "${POUDRIERE_TMPDIR:?}"; then
+			echo "${POUDRIERE_TMPDIR:?} was not empty on exit!" >&2
 			# allow vfork
-			{ find "${TMPDIR}" -ls; } >&2
+			{ find "${POUDRIERE_TMPDIR:?}" -ls; } >&2
 			case "${EXITVAL:-0}" in
 			0) ret=1 ;;
 			esac
@@ -937,9 +940,10 @@ cleanup() {
 				{ cat "${ERR_CHECK}"; } >&2
 			fi
 		else
-			rm -rf "${TMPDIR:?}"
+			rm -rf "${POUDRIERE_TMPDIR:?}"
 		fi
-	fi
+		;;
+	esac
 	msg_dev "exit()" >&2
 	case "${BOOTSTRAP_ONLY:-0}" in
 	0)
