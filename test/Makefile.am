@@ -63,6 +63,8 @@ TESTS=\
 	hash_basic.sh \
 	hash_stack.sh \
 	in_dir.sh \
+	is_mount_name.sh \
+	is_mount_name_nullfs.sh \
 	jail_runs.sh \
 	jobctl_notty.sh \
 	jobs.sh \
@@ -78,6 +80,7 @@ TESTS=\
 	make_test_dir.sh \
 	mapfile.sh \
 	mktemp.sh \
+	mount_table.sh \
 	options-badorigin.sh \
 	options-overlays.sh \
 	options-smoke.sh \

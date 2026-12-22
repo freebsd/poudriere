@@ -247,6 +247,7 @@ sh_SOURCES+=		external/freebsd/bin/chmod/chmod.c
 sh_SOURCES+=		$(clock_SOURCES)
 sh_SOURCES+=		$(dirempty_SOURCES)
 sh_SOURCES+=		$(dirwatch_SOURCES)
+sh_SOURCES+=		src/poudriere-sh/is_mount_name.c
 sh_SOURCES+=		$(locked_mkdir_SOURCES)
 sh_SOURCES+=		external/freebsd/bin/mkdir/mkdir.c
 sh_SOURCES+=		external/freebsd/usr.bin/mkfifo/mkfifo.c

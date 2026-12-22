@@ -31,6 +31,7 @@ _gsub_allcmd -n	_gsub_all
 gsubcmd -n		gsub
 gsub_allcmd -n	gsub_all
 have_builtin -n		have_builtin
+is_mount_namecmd -n	is_mount_name
 issetcmd -n		isset
 locked_mkdircmd		locked_mkdir
 mapfilecmd -n		mapfile

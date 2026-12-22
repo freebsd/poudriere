@@ -262,7 +262,8 @@ am_sh_OBJECTS = external/sh/sh-alias.$(OBJEXT) \
 	src/poudriere-sh/sh-mapfile.$(OBJEXT) \
 	src/poudriere-sh/sh-traps.$(OBJEXT) \
 	external/freebsd/bin/chmod/sh-chmod.$(OBJEXT) $(am__objects_1) \
-	$(am__objects_2) $(am__objects_3) $(am__objects_4) \
+	$(am__objects_2) $(am__objects_3) \
+	src/poudriere-sh/sh-is_mount_name.$(OBJEXT) $(am__objects_4) \
 	external/freebsd/bin/mkdir/sh-mkdir.$(OBJEXT) \
 	external/freebsd/usr.bin/mkfifo/sh-mkfifo.$(OBJEXT) \
 	external/freebsd/usr.bin/mktemp/sh-mktemp.$(OBJEXT) \
@@ -432,6 +433,7 @@ am__depfiles_remade = external/cpdup/src/$(DEPDIR)/cpdup-cpdup.Po \
 	src/poudriere-sh/$(DEPDIR)/sh-alarm.Po \
 	src/poudriere-sh/$(DEPDIR)/sh-builtins.Po \
 	src/poudriere-sh/$(DEPDIR)/sh-helpers.Po \
+	src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Po \
 	src/poudriere-sh/$(DEPDIR)/sh-mapfile.Po \
 	src/poudriere-sh/$(DEPDIR)/sh-setproctitle.Po \
 	src/poudriere-sh/$(DEPDIR)/sh-traps.Po \
@@ -948,7 +950,8 @@ sh_SOURCES = external/sh/alias.c external/sh/alias.h \
 	src/poudriere-sh/mapfile.c src/poudriere-sh/traps.c \
 	external/freebsd/bin/chmod/chmod.c $(clock_SOURCES) \
 	$(dirempty_SOURCES) $(dirwatch_SOURCES) \
-	$(locked_mkdir_SOURCES) external/freebsd/bin/mkdir/mkdir.c \
+	src/poudriere-sh/is_mount_name.c $(locked_mkdir_SOURCES) \
+	external/freebsd/bin/mkdir/mkdir.c \
 	external/freebsd/usr.bin/mkfifo/mkfifo.c \
 	external/freebsd/usr.bin/mktemp/mktemp.c $(pwait_SOURCES) \
 	external/freebsd/bin/realpath/realpath.c $(rename_SOURCES) \
@@ -1503,6 +1506,9 @@ src/libexec/poudriere/dirempty/sh-dirempty.$(OBJEXT):  \
 src/libexec/poudriere/dirwatch/sh-dirwatch.$(OBJEXT):  \
 	src/libexec/poudriere/dirwatch/$(am__dirstamp) \
 	src/libexec/poudriere/dirwatch/$(DEPDIR)/$(am__dirstamp)
+src/poudriere-sh/sh-is_mount_name.$(OBJEXT):  \
+	src/poudriere-sh/$(am__dirstamp) \
+	src/poudriere-sh/$(DEPDIR)/$(am__dirstamp)
 src/libexec/poudriere/locked_mkdir/sh-locked_mkdir.$(OBJEXT):  \
 	src/libexec/poudriere/locked_mkdir/$(am__dirstamp) \
 	src/libexec/poudriere/locked_mkdir/$(DEPDIR)/$(am__dirstamp)
@@ -1856,6 +1862,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@src/poudriere-sh/$(DEPDIR)/sh-alarm.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/poudriere-sh/$(DEPDIR)/sh-builtins.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/poudriere-sh/$(DEPDIR)/sh-helpers.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/poudriere-sh/$(DEPDIR)/sh-mapfile.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/poudriere-sh/$(DEPDIR)/sh-setproctitle.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/poudriere-sh/$(DEPDIR)/sh-traps.Po@am__quote@ # am--include-marker
@@ -2640,6 +2647,20 @@ src/libexec/poudriere/dirwatch/sh-dirwatch.obj: src/libexec/poudriere/dirwatch/d
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/libexec/poudriere/dirwatch/dirwatch.c' object='src/libexec/poudriere/dirwatch/sh-dirwatch.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -c -o src/libexec/poudriere/dirwatch/sh-dirwatch.obj `if test -f 'src/libexec/poudriere/dirwatch/dirwatch.c'; then $(CYGPATH_W) 'src/libexec/poudriere/dirwatch/dirwatch.c'; else $(CYGPATH_W) '$(srcdir)/src/libexec/poudriere/dirwatch/dirwatch.c'; fi`
+
+src/poudriere-sh/sh-is_mount_name.o: src/poudriere-sh/is_mount_name.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -MT src/poudriere-sh/sh-is_mount_name.o -MD -MP -MF src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Tpo -c -o src/poudriere-sh/sh-is_mount_name.o `test -f 'src/poudriere-sh/is_mount_name.c' || echo '$(srcdir)/'`src/poudriere-sh/is_mount_name.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Tpo src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/poudriere-sh/is_mount_name.c' object='src/poudriere-sh/sh-is_mount_name.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -c -o src/poudriere-sh/sh-is_mount_name.o `test -f 'src/poudriere-sh/is_mount_name.c' || echo '$(srcdir)/'`src/poudriere-sh/is_mount_name.c
+
+src/poudriere-sh/sh-is_mount_name.obj: src/poudriere-sh/is_mount_name.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -MT src/poudriere-sh/sh-is_mount_name.obj -MD -MP -MF src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Tpo -c -o src/poudriere-sh/sh-is_mount_name.obj `if test -f 'src/poudriere-sh/is_mount_name.c'; then $(CYGPATH_W) 'src/poudriere-sh/is_mount_name.c'; else $(CYGPATH_W) '$(srcdir)/src/poudriere-sh/is_mount_name.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Tpo src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='src/poudriere-sh/is_mount_name.c' object='src/poudriere-sh/sh-is_mount_name.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -c -o src/poudriere-sh/sh-is_mount_name.obj `if test -f 'src/poudriere-sh/is_mount_name.c'; then $(CYGPATH_W) 'src/poudriere-sh/is_mount_name.c'; else $(CYGPATH_W) '$(srcdir)/src/poudriere-sh/is_mount_name.c'; fi`
 
 src/libexec/poudriere/locked_mkdir/sh-locked_mkdir.o: src/libexec/poudriere/locked_mkdir/locked_mkdir.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(sh_CFLAGS) $(CFLAGS) -MT src/libexec/poudriere/locked_mkdir/sh-locked_mkdir.o -MD -MP -MF src/libexec/poudriere/locked_mkdir/$(DEPDIR)/sh-locked_mkdir.Tpo -c -o src/libexec/poudriere/locked_mkdir/sh-locked_mkdir.o `test -f 'src/libexec/poudriere/locked_mkdir/locked_mkdir.c' || echo '$(srcdir)/'`src/libexec/poudriere/locked_mkdir/locked_mkdir.c
@@ -3898,6 +3919,7 @@ distclean: distclean-recursive
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-alarm.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-builtins.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-helpers.Po
+	-rm -f src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-mapfile.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-setproctitle.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-traps.Po
@@ -4044,6 +4066,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-alarm.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-builtins.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-helpers.Po
+	-rm -f src/poudriere-sh/$(DEPDIR)/sh-is_mount_name.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-mapfile.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-setproctitle.Po
 	-rm -f src/poudriere-sh/$(DEPDIR)/sh-traps.Po

@@ -220,6 +220,22 @@ rollbackfs() {
 	do_clone_del -rx "${MASTERMNT:?}" "${mnt:?}"
 }
 
+# Print the host's mount table as one "device<TAB>path" line per mount, as
+# mount(8) without -v lists it, so without MNT_IGNORE mounts.
+# Parse the output into a consistent format that can handle spaces.
+# libxo support would be nice but is not available in older FreBSD.
+# mount -p is not a parseable format.
+# XXX: It splits at the first " on " of mount(8)'s output, so a device name
+# that holds " on " lands in the path.
+# Returns: mount(8)'s status if it fails.
+mount_table() {
+	local -
+	[ $# -eq 0 ] || eargs mount_table
+
+	set_pipefail
+	mount | sed -e 's, ([^(]*)$,,' -e 's, on ,'$'\t'','
+}
+
 findmounts() {
 	local mnt="$1"
 	local childonly="$2"
@@ -250,6 +266,32 @@ findmounts() {
 		esac
 	done
 }
+
+# Whether path is exactly a name in the host's mount table.
+# The builtin compares getmntinfo(3) names with strcmp(3) and never looks the
+# path up; this is its fallback under SH=/bin/sh. It gives the builtin's
+# answer, including 2 when the table cannot be read.
+# XXX: Where a name in the table holds " on ", a tab or a newline, mount(8)'s
+# text cannot show it exactly, so the answer may differ.
+# Returns: 1 if it is not, 2 if the table cannot be read.
+# Expects: path in the form it was mounted on, with no links or "//".
+if ! have_builtin is_mount_name; then
+is_mount_name() {
+	[ $# -eq 1 ] || eargs is_mount_name path
+	local imn_path="${1?}"
+	local imn_table
+
+	imn_table="$(mount_table)" || return 2
+	printf '%s\n' "${imn_table?}" |
+	    awk -F$'\t' -v path="${imn_path?}" '
+	    BEGIN { found = 1 }
+	    $2 == path || (length($2) > length(path) + 4 &&
+	    substr($2, length($2) - length(path) - 3) == " on " path) {
+		found = 0
+	    }
+	    END { exit found }'
+}
+fi
 
 umountfs() {
 	[ $# -ge 1 ] || eargs umountfs mnt childonly
