@@ -32,6 +32,7 @@ TESTS=\
 	locked_mkdir_waiters.sh \
 	locked_mkdir_waiters_kill.sh \
 	locked_mkdir_waiters_all_lose.sh \
+	make_test_dir.sh \
 	mapfile.sh \
 	pkg_version.sh \
 	port_var_fetch.sh \
