@@ -297,5 +297,19 @@ SHASH_VAR_PATH="${MASTERMNT}"
 }
 
 
+# With caching off, cache_call_sv saves nothing for a later lookup.
+{
+	value=
+	USE_CACHE_CALL=0 cache_call_sv value real_func_sv sv_value "2"
+	assert 0 $? "real_func_sv 2 return status - caching off"
+	value=
+	cache_call_sv value real_func_sv sv_value "2"
+	assert 0 $? "real_func_sv 2 return status - caching on"
+	get_lookup_cnt lookup real_func_sv "2"
+	assert 0 $? "lookupcnt real_func_sv-2"
+	assert 2 "${lookup:?}" "real_func_sv 2 lookup count - nothing cached"
+}
+
+
 rm -rf "${MASTERMNT:?}"
 exit 0
