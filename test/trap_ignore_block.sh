@@ -103,6 +103,7 @@ assert_traps "${ORIGINAL}" "initial traps should match"
 
 	# Verify our traps were restored
 	assert_traps "${ORIGINAL}" "restored traps should match"
+	rm -f "${EXPECTED_0:?}"
 }
 
 {
