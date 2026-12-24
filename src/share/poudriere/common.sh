@@ -9146,7 +9146,9 @@ INTERACTIVE_MODE=0
 : ${PACKAGE_FETCH_URL:="pkg+http://pkg.FreeBSD.org/\${ABI}"}
 : ${PKG_HASH:=no}
 
-: ${POUDRIERE_TMPDIR:=$(command mktemp -dt poudriere)}
+# A TMPDIR set in poudriere.conf is not exported. The mktemp builtin reads
+# it anyway; mktemp(1), as under SH=/bin/sh, reads only the environment.
+: "${POUDRIERE_TMPDIR:=$(export TMPDIR; command mktemp -dt poudriere)}"
 : ${SHASH_VAR_PATH_DEFAULT:=${POUDRIERE_TMPDIR:?}}
 : ${SHASH_VAR_PATH:=${SHASH_VAR_PATH_DEFAULT}}
 : ${SHASH_VAR_PREFIX:=sh-}
