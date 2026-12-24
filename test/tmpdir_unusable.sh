@@ -33,3 +33,26 @@ out="$(
 		rm -rf "${POUDRIERE_TMPDIR:?}"' 2>&1
 )"
 assert 0 "$?" "common.sh must load with a usable TMPDIR: ${out}"
+
+# A TMPDIR that poudriere.conf sets, without exporting it, gives the
+# directory there, under SH=/bin/sh as under the bundled sh.
+etc="$(mktemp -d -t tmpdir_unusable)" || exit 99
+conf_tmpdir="$(mktemp -d -t tmpdir_unusable)" || exit 99
+mkdir "${etc:?}/poudriere.d" || exit 99
+cp "${POUDRIERE_ETC:?}/poudriere.d/poudriere.conf" "${etc:?}/poudriere.d/" ||
+    exit 99
+echo "TMPDIR=${conf_tmpdir:?}" >> "${etc:?}/poudriere.d/poudriere.conf" ||
+    exit 99
+out="$(
+	unset POUDRIERE_TMPDIR TMPDIR
+	# The child shell expands the script's variables.
+	# shellcheck disable=SC2016
+	SCRIPTNAME=tmpdir_unusable POUDRIERE_ETC="${etc:?}" \
+	    "${SH:?}" -c '. "${SCRIPTPREFIX:?}/common.sh" || exit
+		echo "LOADED POUDRIERE_TMPDIR=${POUDRIERE_TMPDIR:?}"
+		rm -rf "${POUDRIERE_TMPDIR:?}"' 2>&1
+)"
+assert 0 "$?" "common.sh must load with TMPDIR in poudriere.conf: ${out?}"
+assert_case "*LOADED POUDRIERE_TMPDIR=${conf_tmpdir:?}/poudriere.*" "${out?}" \
+    "POUDRIERE_TMPDIR must be in the TMPDIR that poudriere.conf sets"
+rm -rf "${etc:?}" "${conf_tmpdir:?}"

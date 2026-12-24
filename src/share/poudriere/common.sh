@@ -11273,7 +11273,9 @@ esac
 : ${DEVFS_RULESET:=4}
 : ${PKG_HASH:=no}
 
-: "${POUDRIERE_TMPDIR:=$(command mktemp -dt poudriere)}"
+# A TMPDIR set in poudriere.conf is not exported. The mktemp builtin reads
+# it anyway; mktemp(1), as under SH=/bin/sh, reads only the environment.
+: "${POUDRIERE_TMPDIR:=$(export TMPDIR; command mktemp -dt poudriere)}"
 case "${IN_TEST:-0}" in
 0)
 # POUDRIERE_TMPDIR will be used for now on in mktemp() override.
