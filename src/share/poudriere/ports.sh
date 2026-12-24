@@ -42,7 +42,7 @@ Parameters:
 
 Options:
     -U url        -- URL where to fetch the ports tree from.
-    -B branch     -- Which branch to use for the git or svn methods.
+    -B branch     -- Which branch to use for the http, ftp, git, or svn methods.
     -D            -- Do a full git clone without --depth (default: --depth=1)
     -F            -- When used with -c, only create the needed filesystems
                      (for ZFS) and directories, but do not populate them.
@@ -55,6 +55,9 @@ Options:
     -m method     -- When used with -c, specify the method used to create the
                      ports tree. Can be one of:
 		       'null', 'portsnap',
+		       'http', 'ftp',
+		       'tar=<path>',
+		       'url=<url>',
 		       '{git,svn}{,+http,+https,+file,+ssh}' (e.g., 'git+https').
                      The default is '${METHOD_DEF}'.
     -n            -- When used with -l, only print the name of the ports tree
@@ -78,6 +81,75 @@ COMMAND=
 set_command() {
 	[ -z "${COMMAND}" ] || usage
 	COMMAND="$1"
+}
+
+ports_from_tarball() {
+	local URL portspath strip
+
+	case "${METHOD}" in
+		ftp|http)
+			# Check that the defaults have been changed
+			echo ${FREEBSD_HOST} | egrep -E "(_PROTO_|_CHANGE_THIS_)" > /dev/null
+			if [ $? -eq 0 ]; then
+				msg "FREEBSD_HOST from config invalid; defaulting to https://download.FreeBSD.org"
+				FREEBSD_HOST="https://download.FreeBSD.org"
+			fi
+			case "$(echo "${FREEBSD_HOST}" | tr '[:upper:]' '[:lower:]')" in
+				*download.freebsd.org) URL="${FREEBSD_HOST}/development/tarballs" ;;
+				*) URL="${FREEBSD_HOST}/pub/FreeBSD/development/tarballs" ;;
+			esac
+			case "${BRANCH}" in
+				[2-9][0-9]*[qQ][1-4]) TARBALL="ports_$(echo ${BRANCH} | tr q Q).tar.xz" ;;
+				main) TARBALL=ports_main.tar.xz ;;
+				*) err ${EX_USAGE} "-b branch: must be either YYYY[qQ]n or main" ;;
+			esac
+			;;
+		url=*)
+			URL="${METHOD##url=}"
+			[ -n "${URL}" ] || err ${EX_USAGE} "Must use format -m url=https://example.org"
+			TARBALL=ports.txz
+			;;
+		tar=*)
+			TARBALL="${METHOD##tar=}"
+			[ -n "${TARBALL}" ] || err ${EX_USAGE} "Must use format -m tar=/path/to/tarball.tar"
+			[ -r "${TARBALL}" ] || err 1 "Cannot read file ${TARBALL}"
+			;;
+	esac
+
+	if [ -n "${URL}" ]; then
+		msg "Fetching ${URL}/${TARBALL} ..."
+		fetch_file "${PTMNT}/${TARBALL}" "${URL}/${TARBALL}"
+		echo " done"
+		TARBALL="${PTMNT:?}/${TARBALL}"
+  	fi
+
+	# Ensure that the given tarball actually contains a Ports collection
+	portspath="$(tar -tf "${TARBALL}" -q '*UIDs' 2>/dev/null)"
+	[ $? -eq 0 ] || err 1 "${TARBALL} doesn't seem to contain a Ports tree, please verify."
+
+	# The tarball could contain any number of leading path elements. For example:
+	# (1) With -m url=..., the ports.txz distset usually has a leading 'usr/ports' (2 leading path elements)
+	# (2) With -m http, ports_<branch>.tar.xz usually has a leading 'ports/' (1 leading path element)
+	# (3) `tar -C /usr/ports -cf ports.tar .` has 0 leading path elements.
+	# Any manually created ports directory may have more.
+	strip="$(echo ${portspath} | awk -F'/' '{print NF-1}')"
+
+	msg "Extracting ${TARBALL} ..."
+	if [ "${portspath#./}" == "${portspath}" ]; then
+  		# probably case (1) or (2)
+		portspath="$(dirname "${portspath}")"
+		tar -C "${PTMNT}" -xpf "${TARBALL}" --strip-components "${strip}" "${portspath}" || \
+			err 1 "failed to extract ${TARBALL}"
+	else
+  		# UIDs file is at the root of the tarball, so this is case (3)
+		tar -C "${PTMNT}" -xpf "${TARBALL}" || \
+			err 1 "failed to extract ${TARBALL}"
+  	fi
+	echo " done"
+
+	msg "Cleaning up..."
+	[ -n "${URL}" ] && rm -f "${TARBALL}"
+	echo " done"
 }
 
 while getopts "B:cDFuU:dklp:qf:nM:m:vy" FLAG; do
@@ -143,7 +215,7 @@ encode_args saved_argv "$@"
 shift $((OPTIND-1))
 post_getopts
 
-[ ${FAKE} -eq 0 ] && METHOD=${METHOD:-${METHOD_DEF}}
+[ ${FAKE} -eq 0 ] && METHOD="${METHOD:-${METHOD_DEF}}"
 PTNAME=${PTNAME:-default}
 
 [ "${METHOD}" = "none" ] && METHOD=null
@@ -159,6 +231,10 @@ if ! svn_git_checkout_method "${SOURCES_URL}" "${METHOD}" \
 	case "${METHOD}" in
 	portsnap) ;;
 	null) ;;
+	http) ;;
+	ftp) ;;
+	tar=*) ;;
+	url=*) ;;
 	*)
 		if [ ${FAKE} -eq 0 ]; then
 			msg_error "Unknown method ${METHOD}"
@@ -168,12 +244,14 @@ if ! svn_git_checkout_method "${SOURCES_URL}" "${METHOD}" \
 	esac
 fi
 
-case ${METHOD} in
+case "${METHOD}" in
 svn*) : ${BRANCH:=head} ;;
 git*) ;;
+http) ;;
+ftp) ;;
 *)
 	[ -n "${BRANCH}" ] && \
-	    err 1 "Branch (-B) only supported for SVN and git."
+	    err 1 "Branch (-B) only supported for the following methods (-m): SVN, git, http, ftp."
 esac
 
 cleanup_new_ports() {
@@ -268,7 +346,7 @@ create)
 	pset ${PTNAME} mnt ${PTMNT}
 	pset ${PTNAME} created_fs ${CREATED_FS}
 	if [ $FAKE -eq 0 ]; then
-		case ${METHOD} in
+		case "${METHOD}" in
 		portsnap)
 			# additional portsnap arguments
 			PTARGS=$(check_portsnap_interactive)
@@ -315,11 +393,12 @@ create)
 				echo " done"
 			fi
 			;;
+		http|ftp|tar=*|url=*) ports_from_tarball ;;
 		esac
-		pset ${PTNAME} method ${METHOD}
+		pset ${PTNAME} method "${METHOD}"
 		pset ${PTNAME} timestamp $(clock -epoch)
 	else
-		pset ${PTNAME} method ${METHOD:--}
+		pset ${PTNAME} method "${METHOD:--}"
 	fi
 	if [ "${METHOD}" = "null" ]; then
 		msg "Imported ports tree \"${PTNAME}\" from ${PTMNT}"
@@ -371,10 +450,10 @@ update)
 		&& err 1 "Ports tree \"${PTNAME}\" is currently mounted and being used."
 	maybe_run_queued "${saved_argv}"
 	if [ -z "${METHOD}" -o ${METHOD} = "-" ]; then
-		METHOD=${METHOD_DEF}
-		pset ${PTNAME} method ${METHOD}
+		METHOD="${METHOD_DEF}"
+		pset ${PTNAME} method "${METHOD}"
 	fi
-	case ${METHOD} in
+	case "${METHOD}" in
 	portsnap|"")
 		msg_n "Updating portstree \"${PTNAME}\" with ${METHOD}..."
 		# additional portsnap arguments
@@ -416,6 +495,9 @@ update)
 		if [ -n "${quiet}" ]; then
 			echo " done"
 		fi
+		;;
+	http*|ftp*|tar*|url*)
+		err 1 "Upgrade is not supported with ${METHOD}; to upgrade, please delete and recreate the ports tree"
 		;;
 	null|none) msg "Not updating portstree \"${PTNAME}\" with method ${METHOD}" ;;
 	*)
