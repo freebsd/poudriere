@@ -55,6 +55,7 @@ TESTS=\
 	relpath_common.sh \
 	shash_basic.sh \
 	skip_unless_root.sh \
+	stop_builders_pids.sh \
 	stripansi.sh \
 	test_contexts.sh \
 	test_contexts_expand.sh \

@@ -4982,12 +4982,16 @@ stop_builder() {
 	shash_unset builder_active "${jobid}"
 }
 
+# Wait for the builders' last processes, then stop the builders.
+# Runs in: main process: jail_stop, and parallel_build when its queue ends
 stop_builders() {
 	local PARALLEL_JOBS real_parallel_jobs pid
 
 	# wait for the last running processes
 	# the pidfiles may not contain an EOF newline so awk fixes that
-	if [ -n "${MASTER_DATADIR}" ]; then
+	# Another teardown, such as 'jail -k', may have removed them.
+	if [ -n "${MASTER_DATADIR:+set}" ] &&
+	    [ -d "${MASTER_DATADIR:?}/var/run" ]; then
 		find "${MASTER_DATADIR}/var/run/" -name "*.pid" -exec \
 		    awk '{print}' {} + |
 		    xargs pwait -t 20 2>/dev/null || :
