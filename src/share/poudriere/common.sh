@@ -7138,7 +7138,7 @@ originspec_encode() {
 deps_fetch_vars() {
 	[ $# -eq 6 ] || eargs deps_fetch_vars originspec deps_var \
 	    pkgname_var flavor_var flavors_var ignore_var
-	local originspec="$1"
+	local originspec="${1:?}"
 	local deps_var="$2"
 	local pkgname_var="$3"
 	local flavor_var="$4"
@@ -7146,12 +7146,12 @@ deps_fetch_vars() {
 	local ignore_var="$6"
 	local _pkgname _pkg_deps= _lib_depends= _run_depends= _selected_options=
 	local _build_deps= _run_deps=
-	local _changed_options= _changed_deps= _lookup_flavors=
+	local _changed_options= _changed_deps= _lookup_flavors= _lookup_subpkgs=
 	local _existing_origin _existing_originspec pkgcategory _ignore
 	local _forbidden _default_originspec _default_pkgname _no_arch
 	local origin _dep _new_pkg_deps
 	local _origin_flavor _flavor _flavors _default_flavor
-	local _origin_subpkg
+	local _origin_subpkg _subpkgs
 	local _prefix _pkgname_var _pdeps_var _bdeps_var _rdeps_var
 	local _depend_specials= _build_as_non_root= _need_root=
 	local dist_subdir dist_allfiles
@@ -7185,7 +7185,7 @@ deps_fetch_vars() {
 	no) ;;
 	*)
 		if have_ports_feature SUBPACKAGES; then
-			_changed_deps="LIB_DEPENDS_ALL _lib_depends RUN_DEPENDS_ALL _run_depends"
+			_changed_deps="LIB_DEPENDS${_origin_subpkg:+.${_origin_subpkg}} _lib_depends RUN_DEPENDS${_origin_subpkg:+.${_origin_subpkg}} _run_depends"
 		else
 			_changed_deps="LIB_DEPENDS _lib_depends RUN_DEPENDS _run_depends"
 		fi
@@ -7195,10 +7195,23 @@ deps_fetch_vars() {
 		_lookup_flavors="FLAVOR _flavor FLAVORS _flavors"
 	fi
 	if have_ports_feature SUBPACKAGES; then
-		_pkgname_var="PKGNAME${_origin_subpkg:+.${_origin_subpkg}}"
-		_pdeps_var='${PKG_DEPENDS_ALL} ${EXTRACT_DEPENDS_ALL} ${PATCH_DEPENDS_ALL} ${FETCH_DEPENDS_ALL} ${BUILD_DEPENDS_ALL} ${LIB_DEPENDS_ALL} ${RUN_DEPENDS_ALL}'
-		_bdeps_var='${PKG_DEPENDS_ALL} ${EXTRACT_DEPENDS_ALL} ${PATCH_DEPENDS_ALL} ${FETCH_DEPENDS_ALL} ${BUILD_DEPENDS_ALL} ${LIB_DEPENDS_ALL}'
-		_rdeps_var='${LIB_DEPENDS_ALL} ${RUN_DEPENDS_ALL}'
+		_lookup_subpkgs="SUBPACKAGES _subpkgs"
+		case "${_origin_subpkg:+set}" in
+		# This :+ syntax could cover both cases but is easier
+		# to understand split out.
+		set)
+			_pkgname_var="PKGNAME${_origin_subpkg:+.${_origin_subpkg}}"
+			_pdeps_var="\${PKG_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${EXTRACT_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${PATCH_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${FETCH_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${BUILD_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${LIB_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${RUN_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}}"
+			_bdeps_var="\${PKG_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${EXTRACT_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${PATCH_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${FETCH_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${BUILD_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${LIB_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}}"
+			_rdeps_var="\${LIB_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}} \${RUN_DEPENDS${_origin_subpkg:+.${_origin_subpkg}}}"
+			;;
+		*)
+			_pkgname_var="PKGNAME"
+			_pdeps_var='${PKG_DEPENDS_ALL} ${EXTRACT_DEPENDS_ALL} ${PATCH_DEPENDS_ALL} ${FETCH_DEPENDS_ALL} ${BUILD_DEPENDS_ALL} ${LIB_DEPENDS_ALL} ${RUN_DEPENDS_ALL}'
+			_bdeps_var='${PKG_DEPENDS_ALL} ${EXTRACT_DEPENDS_ALL} ${PATCH_DEPENDS_ALL} ${FETCH_DEPENDS_ALL} ${BUILD_DEPENDS_ALL} ${LIB_DEPENDS_ALL}'
+			_rdeps_var='${LIB_DEPENDS_ALL} ${RUN_DEPENDS_ALL}'
+			;;
+		esac
 	else
 		_pkgname_var="PKGNAME"
 		_pdeps_var='${PKG_DEPENDS} ${EXTRACT_DEPENDS} ${PATCH_DEPENDS} ${FETCH_DEPENDS} ${BUILD_DEPENDS} ${LIB_DEPENDS} ${RUN_DEPENDS}'
@@ -7215,6 +7228,7 @@ deps_fetch_vars() {
 		${port_flags-} \
 		${_pkgname_var} _pkgname \
 		${_lookup_flavors} \
+		${_lookup_subpkgs} \
 		'${_DEPEND_SPECIALS:C,^${PORTSDIR}/,,}' _depend_specials \
 		PKGCATEGORY pkgcategory \
 		IGNORE _ignore \
@@ -7389,6 +7403,22 @@ deps_fetch_vars() {
 	case "${_selected_options:+set}" in
 	set) shash_set pkgname-options "${_pkgname}" "${_selected_options}" ;;
 	esac
+
+	case "${_origin_subpkg:+set}.${_subpkgs:+set}" in
+	".set")
+		local _subpkg _originspec_subpkg
+		local __deps __pkgname __flavor __flavors __ignore
+
+		shash_set origin-subpackages "${origin}" "${_subpkgs}"
+
+		for _subpkg in ${_subpkgs}; do
+			originspec_encode _originspec_subpkg "${origin}" \
+			    "${_flavor}" "${_subpkg}"
+			deps_fetch_vars "${_originspec_subpkg}" \
+			    __deps __pkgname __flavor __flavors __ignore || :
+		done
+		;;
+	esac
 }
 
 ensure_pkg_installed() {
@@ -7480,9 +7510,10 @@ ensure_pkg_installed() {
 # earlier cheaper checks may delete the package.
 #
 _delete_old_pkg() {
-	[ $# -eq 2 ] || eargs _delete_old_pkg pkgname delete_unqueued
+	[ $# -eq 3 ] || eargs _delete_old_pkg pkgname delete_unqueued var_return_to_delete
 	local pkg="$1"
 	local delete_unqueued="$2"
+	local var_return_to_delete="$3"
 	local mnt pkgfile pkgname new_pkgname
 	local origin v v2 compiled_options current_options
 	local d key dpath dir found compiled_deps
@@ -7491,7 +7522,10 @@ _delete_old_pkg() {
 	local dep_pkgname dep_pkgbase dep_origin dep_flavor
 	local ignore new_originspec stale_pkg
 	local pkg_arch no_arch arch is_sym
+	local pkg_mainsubpkg pkgverext
 	local -
+
+
 
 	pkgfile="${pkg##*/}"
 	pkgname="${pkgfile%.*}"
@@ -7500,7 +7534,7 @@ _delete_old_pkg() {
 	if patternlist_match "${FORCE_REBUILD_PACKAGES-}" "${pkgbase:?}"; then
 		msg_warn "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}:" \
 		    "In FORCE_REBUILD_PACKAGES"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg}"
 		return 0
 	fi
 
@@ -7520,7 +7554,7 @@ _delete_old_pkg() {
 		esac
 		if [ "${is_sym}" -eq 1 ] && [ ! -e "${pkg}" ]; then
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: dead symlink"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg}"
 			return 0
 		fi
 		case "${pkgfile}" in
@@ -7539,7 +7573,7 @@ _delete_old_pkg() {
 		;& # FALTHROUGH
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: unknown or obsolete file"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg}"
 			return 0
 			;;
 		esac
@@ -7551,7 +7585,7 @@ _delete_old_pkg() {
 		shash_get pkgname-ignore "${pkgname}" ignore || \
 		    ignore="is forbidden"
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: ${ignore}"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg}"
 		return 0
 	fi
 
@@ -7560,10 +7594,22 @@ _delete_old_pkg() {
 	originspec=
 	if ! pkg_get_originspec originspec "${pkg}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (origin)"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg}"
 		return 0
 	fi
 	originspec_decode "${originspec}" origin pkg_flavor pkg_subpkg
+	case "${pkg_subpkg:+set}" in
+	set)
+		# Now massage the subpkg filename back to the main filename
+		pkgverext="-${pkg##*-}"
+		pkg_mainsubpkg="${pkg%${pkgverext}}"
+		pkg_mainsubpkg="${pkg_mainsubpkg%-${pkg_subpkg}}"
+		pkg_mainsubpkg="${pkg_mainsubpkg}${pkgverext}"
+		;;
+	*)
+		pkg_mainsubpkg=
+		;;
+	esac
 
 	if ! pkgbase_is_needed_and_not_ignored "${pkgname}"; then
 		# We don't expect this PKGBASE but it may still be an
@@ -7571,9 +7617,9 @@ _delete_old_pkg() {
 		if ! originspec_is_needed_and_not_ignored "${originspec}"; then
 			if [ "${delete_unqueued}" -eq 1 ]; then
 				msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: no longer needed"
-				delete_pkg "${pkg}"
+				setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			else
-				msg_debug "delete_old_pkg: Skip unqueued ${COLOR_PORT}${pkg} | ${originspec}${COLOR_RESET}"
+				msg_debug "_delete_old_pkg: Skip unqueued ${COLOR_PORT}${pkg} | ${originspec}${COLOR_RESET}"
 			fi
 			return 0
 		fi
@@ -7589,16 +7635,15 @@ _delete_old_pkg() {
 			msg "Deleting ${pkgfile}: ${COLOR_PORT}${originspec}${COLOR_RESET} moved to ${COLOR_PORT}${new_originspec}${COLOR_RESET}"
 			;;
 		esac
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
-		originspec_decode "${new_originspec}" origin flavor subpkg
 	fi
 
 	_my_path mnt
 
 	if ! test_port_origin_exist "${origin}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: stale package: nonexistent origin ${COLOR_PORT}${originspec}${COLOR_RESET}"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 
@@ -7617,7 +7662,7 @@ _delete_old_pkg() {
 		# lang/perl5.22 both with 'perl5' as PKGBASE.  A pkgclean
 		# would handle removing this.
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: stale package: unwanted origin ${COLOR_PORT}${originspec}${COLOR_RESET}"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 	new_pkgbase="${new_pkgname%-*}"
@@ -7629,7 +7674,7 @@ _delete_old_pkg() {
 	"${new_pkgbase}") ;;
 	*)
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: package name changed to ${COLOR_PORT}${new_pkgbase}${COLOR_RESET}"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 		;;
 	esac
@@ -7639,7 +7684,7 @@ _delete_old_pkg() {
 	"${v2}") ;;
 	*)
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: new version: ${v2}"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 		;;
 	esac
@@ -7648,7 +7693,7 @@ _delete_old_pkg() {
 	pkg_arch=
 	if ! pkg_get_arch pkg_arch "${pkg}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (pkg_arch)"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 	case "${pkg_arch:+set}" in
@@ -7661,7 +7706,7 @@ _delete_old_pkg() {
 		"${arch}") ;;
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: ABI changed: '${pkg_arch}' -> '${arch}'"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7674,7 +7719,7 @@ _delete_old_pkg() {
 		"${flavor}") ;;
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: FLAVOR changed to '${flavor}' from '${pkg_flavor}'"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7684,7 +7729,7 @@ _delete_old_pkg() {
 		*" ${pkg_flavor} "*) ;;
 		*)
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: FLAVOR '${pkg_flavor}' no longer provided. Now: '${flavors}'"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7696,7 +7741,7 @@ _delete_old_pkg() {
 	if ! pkg_get_dep_origin_pkgnames \
 	    compiled_deps compiled_deps_pkgnames "${pkg}"; then
 		msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (deps)"
-		delete_pkg "${pkg}"
+		setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 		return 0
 	fi
 
@@ -7848,7 +7893,7 @@ _delete_old_pkg() {
 				set)
 					get_pkgname_from_originspec \
 					    "${d}" dep_pkgname || \
-					    err 1 "delete_old_pkg: Failed to lookup PKGNAME for ${COLOR_PORT}${d}${COLOR_RESET}"
+					    err 1 "_delete_old_pkg: Failed to lookup PKGNAME for ${COLOR_PORT}${d}${COLOR_RESET}"
 					dep_pkgbase="${dep_pkgname%-*}"
 					# Now need to map all of the package's
 					# dependencies to PKGBASES.
@@ -7865,7 +7910,7 @@ _delete_old_pkg() {
 					msg_verbose "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: current deps: ${current_deps:+$(sorted ${current_deps})}"
 					msg_verbose "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: package deps: ${compiled_deps:+$(sorted ${compiled_deps})}"
 				fi
-				delete_pkg "${pkg}"
+				setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 				return 0
 				;;
 			esac
@@ -7893,7 +7938,7 @@ _delete_old_pkg() {
 		compiled_options=
 		if ! pkg_get_options compiled_options "${pkg}"; then
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: corrupted package (options)"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 		fi
 		case "${compiled_options}" in
@@ -7906,7 +7951,7 @@ _delete_old_pkg() {
 				msg "New: ${current_options}"
 				;;
 			esac
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 			;;
 		esac
@@ -7927,23 +7972,26 @@ _delete_old_pkg() {
 		# dependency is.
 		if ! origin_has_pkgbase "${dep_origin}" "${dep_pkgbase}"; then
 			msg "Deleting ${COLOR_PORT}${pkgfile}${COLOR_RESET}: dependency's package name is unknown or changed. Needed: ${COLOR_PORT}${dep_pkgbase}${COLOR_RESET} | ${COLOR_PORT}${dep_origin}${COLOR_RESET}"
-			delete_pkg "${pkg}"
+			setvar "${var_return_to_delete}" "${pkg} ${pkg_mainsubpkg:-}"
 			return 0
 		fi
 	done
 }
 
 delete_old_pkg() {
-	[ $# -eq 2 ] || eargs delete_old_pkg pkgname delete_unqueued
+	[ $# -eq 3 ] || eargs delete_old_pkg pkgname delete_unqueued to_delete_outfile
 	local pkg="$1"
 	local delete_unqueued="$2"
-	local shlib_required_count pkgfile pkgname
+	local to_delete_outfile="$3"
+	local shlib_required_count pkgfile pkgname to_delete
 
 	pkgfile="${pkg##*/}"
 	pkgname="${pkgfile%.*}"
+	to_delete=
 
-	_delete_old_pkg "${pkg}" "${delete_unqueued}" || return
-	if [ ! -f "${PACKAGES:?}/All/${pkgname:?}.${PKG_EXT}" ]; then
+	_delete_old_pkg "${pkg}" "${delete_unqueued}" to_delete || return
+	if [ -n "${to_delete}" ]; then
+		echo "${to_delete}" >> "${to_delete_outfile}"
 		return 0
 	fi
 	# The package is kept.
@@ -8059,16 +8107,24 @@ delete_old_pkgs() {
 	ensure_pkg_installed ||
 	    err ${EX_SOFTWARE} "delete_old_pkgs: Missing bootstrap pkg"
 
+	to_delete_outfile=$(mktemp -t to_delete)
 	parallel_start || err 1 "parallel_start"
 	for pkg in "${PACKAGES:?}"/All/*; do
 		case "${pkg}" in
 		"${PACKAGES:?}/All/*")  break ;;
 		esac
-		parallel_run delete_old_pkg "${pkg}" "${delete_unqueued}"
+		parallel_run delete_old_pkg "${pkg}" "${delete_unqueued}" "${to_delete_outfile}"
 	done
 	if ! parallel_stop; then
+  		rm -f "${to_delete_outfile}"
 		err 1 "Errors deleting packages"
 	fi
+
+	# actually delete the packages
+	xargs -n1 < "${to_delete_outfile}" | sort -u | while IFS= read -r p; do
+		delete_pkg "${p}"
+	done
+	rm -f "${to_delete_outfile}"
 
 	run_hook delete_old_pkgs stop
 }
@@ -8494,8 +8550,9 @@ origin_has_pkgbase() {
 	[ $# -eq 2 ] || eargs origin_has_pkgbase origin pkgbase
 	local origin="$1"
 	local pkgbase="$2"
-	local flavor flavors originspec flav_pkgname flav_pkgbase
+	local flavor flavors originspec check_pkgname check_pkgbase
 	local all_pkgbases default_flavor
+	local subpkg subpkgs
 
 	shash_get origin-flavors "${origin}" flavors || flavors=
 	default_flavor="${flavors%% *}"
@@ -8503,14 +8560,27 @@ origin_has_pkgbase() {
 		originspec_encode originspec "${origin}" "${flavor}" ''
 		# Not all FLAVOR-PKGNAMES are known. We only know the ones we
 		# think we might build.
-		shash_get originspec-pkgname "${originspec}" flav_pkgname ||
+		shash_get originspec-pkgname "${originspec}" check_pkgname ||
 		    continue
-		flav_pkgbase="${flav_pkgname%-*}"
-		case "${flav_pkgbase}" in
+		check_pkgbase="${check_pkgname%-*}"
+		case "${check_pkgbase}" in
 		"${pkgbase}") return 0 ;;
 		esac
-		all_pkgbases="${all_pkgbases:+${all_pkgbases} }${flav_pkgbase}"
+		all_pkgbases="${all_pkgbases:+${all_pkgbases} }${check_pkgbase}"
 	done
+	if shash_get origin-subpackages "${origin}" subpkgs; then
+		for subpkg in ${subpkgs}; do
+			# XXX: Combination of FLAVOR+subpkg?
+			originspec_encode originspec "${origin}" '' "${subpkg}"
+			shash_get originspec-pkgname "${originspec}" check_pkgname ||
+			    continue
+			check_pkgbase="${check_pkgname%-*}"
+			case "${check_pkgbase}" in
+			"${pkgbase}") return 0 ;;
+			esac
+			all_pkgbases="${all_pkgbases:+${all_pkgbases} }${check_pkgbase}"
+		done
+	fi
 	msg_debug "origin_has_pkgbase: Unable to map PKGBASE ${COLOR_PORT}${pkgbase}${COLOR_RESET} to ${COLOR_PORT}${origin}${COLOR_RESET} from: ${all_pkgbases}"
 	return 1
 }
@@ -9304,9 +9374,12 @@ gather_port_vars_process_depqueue() {
 			    "${rdep}"
 			;;
 		esac
+		# Subpackage deps are not built on their own in the -a case:
+		# the origin is built from the category Makefiles and that
+		# builds all of its subpackages.
 		# XXX: https://github.com/freebsd/poudriere/issues/1121
-		case "${dep_flavor:+set}.${dep_subpkg:+set}" in
-		"".set)
+		case "${ALL}.${dep_flavor:+set}.${dep_subpkg:+set}" in
+		0..set)
 			queue=gqueue
 			msg_debug "Want to enqueue ${COLOR_PORT}${dep_originspec}${COLOR_RESET} rdep=${COLOR_PORT}${origin}${COLOR_RESET} into ${queue}"
 			gather_port_vars_process_depqueue_enqueue \
@@ -9421,6 +9494,15 @@ generate_queue_pkg() {
 			    deps ||
 			    err 1 "generate_queue_pkg failed to find deps-${deps_type} for ${COLOR_PORT}${pkgname}${COLOR_RESET}"
 			for dep_originspec in ${deps}; do
+				# bulk -a builds every port origin, and building
+				# an origin builds all of its subpackages.
+				# Only depend on the origin's own package here.
+				if [ ${ALL} -eq 1 ]; then
+					originspec_decode "${dep_originspec}" \
+					    dep_origin dep_flavor dep_subpkg
+					originspec_encode dep_originspec \
+					    "${dep_origin}" "${dep_flavor}" ''
+				fi
 				if ! get_pkgname_from_originspec \
 				    "${dep_originspec}" dep_pkgname; then
 					originspec_decode "${dep_originspec}" \
@@ -9798,17 +9880,19 @@ ignored_packages() {
 originspec_is_needed_and_not_ignored() {
        [ $# -eq 1 ] || eargs originspec_is_needed_and_not_ignored originspec
        local originspec="$1"
+	local _origin _flavor _subpkg _originspec_main
 
 	if originspec_misses_flavor "${originspec}"; then
-		local origin=
-
-		originspec_decode "${originspec}" origin '' ''
-		msg_warn "originspec_is_needed_and_not_ignored: origin ${COLOR_PORT}${origin}${COLOR_RESET} requires a FLAVOR set for originspec"
+		originspec_decode "${originspec}" _origin '' ''
+		msg_warn "originspec_is_needed_and_not_ignored: origin ${COLOR_PORT}${_origin}${COLOR_RESET} requires a FLAVOR set for originspec"
 		return 1
 	fi
 	[ -e "${MASTER_DATADIR:?}/all_pkgs_not_ignored" ] ||
 	    err "${EX_SOFTWARE}" "originspec_is_needed_and_not_ignored: all_pkgs_not_ignored not yet computed"
-       awk -voriginspec="${originspec}" '
+	# Strip out subpkg for this check
+	originspec_decode "${originspec}" _origin _flavor _subpkg
+	originspec_encode _originspec_main "${_origin}" "${_flavor}" ''
+       awk -voriginspec="${_originspec_main}" '
            $2 == originspec {
                if (NF < 4)
                    found=1
@@ -9824,13 +9908,17 @@ originspec_is_needed_and_not_ignored() {
 originspec_is_listed() {
 	[ $# -eq 1 ] || eargs originspec_is_listed originspec
 	local originspec="$1"
+	local _origin _flavor _subpkg _originspec_main
 
 	if [ "${ALL}" -eq 1 ]; then
 		return 0
 	fi
 	[ -e "${MASTER_DATADIR:?}/all_pkgs" ] ||
 	    err "${EX_SOFTWARE}" "originspec_is_listed: all_pkgs not yet computed"
-	awk -voriginspec="${originspec}" '
+	# Strip out subpkg for this check
+	originspec_decode "${originspec}" _origin _flavor _subpkg
+	originspec_encode _originspec_main "${_origin}" "${_flavor}" ''
+	awk -voriginspec="${_originspec_main}" '
 	    $3 == "listed" && $2 == originspec {
 		found=1
 		exit 0
@@ -10514,6 +10602,7 @@ prepare_ports() {
 			    pkgname-lib_deps \
 			    pkgname-trim_ignored \
 			    pkgname-skipped \
+			    origin-subpackages \
 			    ; do
 				shash_remove_var "${shash_bucket}" || :
 			done
