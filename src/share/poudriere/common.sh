@@ -9374,9 +9374,12 @@ gather_port_vars_process_depqueue() {
 			    "${rdep}"
 			;;
 		esac
+		# Subpackage deps are not built on their own in the -a case:
+		# the origin is built from the category Makefiles and that
+		# builds all of its subpackages.
 		# XXX: https://github.com/freebsd/poudriere/issues/1121
-		case "${dep_flavor:+set}.${dep_subpkg:+set}" in
-		"".set)
+		case "${ALL}.${dep_flavor:+set}.${dep_subpkg:+set}" in
+		0..set)
 			queue=gqueue
 			msg_debug "Want to enqueue ${COLOR_PORT}${dep_originspec}${COLOR_RESET} rdep=${COLOR_PORT}${origin}${COLOR_RESET} into ${queue}"
 			gather_port_vars_process_depqueue_enqueue \
@@ -9491,6 +9494,15 @@ generate_queue_pkg() {
 			    deps ||
 			    err 1 "generate_queue_pkg failed to find deps-${deps_type} for ${COLOR_PORT}${pkgname}${COLOR_RESET}"
 			for dep_originspec in ${deps}; do
+				# bulk -a builds every port origin, and building
+				# an origin builds all of its subpackages.
+				# Only depend on the origin's own package here.
+				if [ ${ALL} -eq 1 ]; then
+					originspec_decode "${dep_originspec}" \
+					    dep_origin dep_flavor dep_subpkg
+					originspec_encode dep_originspec \
+					    "${dep_origin}" "${dep_flavor}" ''
+				fi
 				if ! get_pkgname_from_originspec \
 				    "${dep_originspec}" dep_pkgname; then
 					originspec_decode "${dep_originspec}" \
