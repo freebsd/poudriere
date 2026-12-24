@@ -24,6 +24,8 @@ lang/python27 \
 lang/python3 \
 lang/python39 \
 misc/pciids \
+misc/subpkg-dep \
+misc/subpkg-plain \
 ports-mgmt/pkg \
 ports-mgmt/subpkgtest \
 print/indexinfo \
