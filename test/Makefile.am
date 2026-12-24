@@ -133,6 +133,7 @@ TESTS=\
 	shash-race-piped-noclobber.sh \
 	shellcheck.sh \
 	skip_unless_root.sh \
+	slocked.sh \
 	stack.sh \
 	stripansi.sh \
 	test_contexts.sh \
