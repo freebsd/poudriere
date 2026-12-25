@@ -23,46 +23,107 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+# Create the filesystem for name at mnt: the ZFS dataset fs mounted there,
+# or, with fs none or NO_ZFS set, a directory, which may be there already if
+# it is empty.
+# Returns: nonzero when _gsub_all or setvar fails; errs when it cannot
+#   make the directory or dataset, or the directory is not empty.
+# Runs in: main process
+# Changes: makes mnt or the dataset.  Once it succeeds, sets
+#   result_var_return, where given, to made_dir or made_dataset where it made
+#   that, found where something was at mnt already, and missing where the
+#   dataset was there and nothing was at mnt: zfs create -p succeeds and
+#   changes nothing for a dataset that exists.
 createfs() {
-	[ $# -eq 3 ] || eargs createfs name mnt fs
-	local name mnt fs
-	name="$1"
-	_gsub_all "${2:?}" "//" "/" mnt || return
-	fs="$3"
+	[ $# -eq 3 ] || [ $# -eq 4 ] ||
+	    eargs createfs name mnt fs '[result_var_return]'
+	local cf_name="${1:?}"
+	local cf_fs="${3?}"
+	local cf_result_var_return="${4-}"
+	local cf_mnt cf_result
+
+	_gsub_all "${2:?}" "//" "/" cf_mnt || return
 
 	case "${NO_ZFS:+set}" in
-	set) fs=none ;;
+	set) cf_fs=none ;;
 	esac
 
-	case "${fs-}" in
+	case "${cf_fs?}" in
 	""|"none")
-		msg_n "Creating ${name} fs at ${mnt}..."
-		if ! mkdir -p "${mnt:?}"; then
+		msg_n "Creating ${cf_name:?} fs at ${cf_mnt:?}..."
+		if [ -d "${cf_mnt:?}" ]; then
+			# If the directory is non-empty then we didn't create it.
+			if ! dirempty "${cf_mnt:?}"; then
+				echo " fail"
+				err 1 "Directory not empty at ${cf_mnt:?}"
+			fi
+			cf_result=found
+		elif mkdir -p "${cf_mnt:?}"; then
+			cf_result=made_dir
+		else
 			echo " fail"
-			err 1 "Failed to create directory ${mnt}"
-		fi
-		# If the directory is non-empty then we didn't create it.
-		if ! dirempty "${mnt:?}"; then
-			echo " fail"
-			err 1 "Directory not empty at ${mnt}"
+			err 1 "Failed to create directory ${cf_mnt:?}"
 		fi
 		echo " done"
 		;;
 	*)
-		msg_n "Creating ${name} fs at ${mnt}..."
+		msg_n "Creating ${cf_name:?} fs at ${cf_mnt:?}..."
+		if ! zfs list -t filesystem "${cf_fs:?}" >/dev/null 2>&1; then
+			cf_result=made_dataset
+		elif [ -e "${cf_mnt:?}" ] || [ -L "${cf_mnt:?}" ]; then
+			cf_result=found
+		else
+			cf_result=missing
+		fi
 		if ! zfs create -p \
 			-o compression=on \
 			-o atime=off \
-			-o mountpoint="${mnt:?}" "${fs:?}"; then
+			-o mountpoint="${cf_mnt:?}" "${cf_fs:?}"; then
 			echo " fail"
-			err 1 "Failed to create FS ${fs}"
+			err 1 "Failed to create FS ${cf_fs:?}"
 		fi
 		echo " done"
 		# Must invalidate the zfs_getfs cache now in case of a
 		# negative entry.
-		cache_invalidate _zfs_getfs "${mnt:?}"
+		cache_invalidate _zfs_getfs "${cf_mnt:?}"
 		;;
 	esac
+	case "${cf_result_var_return:+set}" in
+	set) setvar "${cf_result_var_return:?}" "${cf_result:?}" || return ;;
+	esac
+}
+
+# Destroy what a failed create put at mnt, by createfs's result for it, and
+# keep what was there before createfs ran.  fs is what createfs was given.
+# No dataset is looked up by mnt, as another can have it as its mountpoint.
+# Returns: nonzero where something it was to remove is left: for found, 1
+#   when anything is left below mnt; for made_dataset, zfs destroy's status
+#   where it fails, with mnt left; otherwise destroyfs's.
+# Runs in: main process
+# Changes: removes, by result: made_dataset, the dataset fs and then mnt;
+#   made_dir and missing, mnt; found, only what is below mnt, which stays;
+#   any other, such as empty where createfs did not succeed, nothing.
+destroyfs_created() {
+	[ $# -eq 4 ] || eargs destroyfs_created mnt type fs result
+	# mnt may be empty only where result is.
+	local dfc_mnt="${1?}"
+	local dfc_type="${2:?}"
+	local dfc_fs="${3?}"
+	local dfc_result="${4?}"
+
+	case "${dfc_result?}" in
+	found)
+		rm_rf_below "${dfc_mnt:?}"
+		return
+		;;
+	made_dataset)
+		zfs destroy -rf "${dfc_fs:?}" || return
+		cache_invalidate _zfs_getfs "${dfc_mnt:?}"
+		;;
+	made_dir|missing) ;;
+	*) return 0 ;;
+	esac
+	TMPFS_ALL=0 NO_ZFS=yes destroyfs "${dfc_mnt:?}" "${dfc_type:?}"
 }
 
 _do_cpdup() {

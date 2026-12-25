@@ -47,4 +47,126 @@ test_createfs_zfs_mountpoint() {
 	rm -f "${POUDRIERE_TMPDIR:?}/zfs.args"
 }
 
+# createfs says whether it made the directory: made_dir for a new one,
+# found for an empty one that was there.
+add_test_function test_createfs_result_dir
+test_createfs_result_dir() {
+	local tcrd_dir tcrd_result
+
+	tcrd_dir="$(mktemp -dt createfs)" || err 99 "mktemp"
+	tcrd_result=
+	assert_true createfs test "${tcrd_dir:?}/new" none tcrd_result
+	assert made_dir "${tcrd_result?}" "createfs made the directory"
+	tcrd_result=
+	assert_true createfs test "${tcrd_dir:?}/new" none tcrd_result
+	assert found "${tcrd_result?}" "the empty directory was there"
+	rm -rf "${tcrd_dir:?}"
+}
+
+# With ZFS, createfs says whether the dataset was there and, if it was,
+# whether anything was at the mount point: zfs create -p succeeds and
+# changes nothing for a dataset that exists.  It runs in a subshell, so the
+# stub does not outlive it.
+add_test_function test_createfs_result_zfs
+_createfs_result_zfs() (
+	local tcrz_dir="${1:?}"
+	local NO_ZFS tcrz_list_ret tcrz_result
+
+	# shellcheck disable=SC2329 # stub called by createfs
+	zfs() {
+		case "${1:?}" in
+		list) return "${tcrz_list_ret:?}" ;;
+		esac
+	}
+	# shellcheck disable=SC2034 # read by createfs
+	NO_ZFS=
+	tcrz_list_ret=1
+	assert_true createfs test "${tcrz_dir:?}/new" pool/new tcrz_result
+	assert made_dataset "${tcrz_result?}" "createfs made the dataset"
+	tcrz_list_ret=0
+	assert_true createfs test "${tcrz_dir:?}/old" pool/old tcrz_result
+	assert missing "${tcrz_result?}" "the dataset was there, the path not"
+	assert_true touch "${tcrz_dir:?}/old"
+	assert_true createfs test "${tcrz_dir:?}/old" pool/old tcrz_result
+	assert found "${tcrz_result?}" "a file was at the path"
+	assert_true rm "${tcrz_dir:?}/old"
+	assert_true ln -s "${tcrz_dir:?}/nowhere" "${tcrz_dir:?}/old"
+	assert_true createfs test "${tcrz_dir:?}/old" pool/old tcrz_result
+	assert found "${tcrz_result?}" "a link to nothing was at the path"
+)
+test_createfs_result_zfs() {
+	local tcrz_dir
+
+	tcrz_dir="$(mktemp -dt createfs)" || err 99 "mktemp"
+	assert_true _createfs_result_zfs "${tcrz_dir:?}"
+	rm -rf "${tcrz_dir:?}"
+}
+
+# destroyfs_created removes what a create put at the mount point and keeps what
+# was there before, by createfs's result, and looks no dataset up by the
+# mount point.  zfs_getfs answers with a dataset createfs did not make, so a
+# lookup shows in zfs.log.  The stubs are as in test/umountfs.sh: this checks
+# only what it asks zfs to do.  It runs in a subshell, so the stubs do not
+# outlive it.
+add_test_function test_destroyfs_created
+_destroyfs_created() (
+	local tdc_dir="${1:?}"
+	local NO_ZFS tdc_zfs_ret
+
+	# shellcheck disable=SC2329 # stub called by destroyfs
+	zfs_getfs() {
+		echo "pool/other"
+	}
+	# shellcheck disable=SC2329 # stub called by destroyfs_created
+	zfs() {
+		echo "zfs $*" >> "${tdc_dir:?}/zfs.log"
+		return "${tdc_zfs_ret:?}"
+	}
+	# shellcheck disable=SC2034 # read by destroyfs
+	NO_ZFS=
+	tdc_zfs_ret=0
+
+	# Empty: createfs did not succeed, so what is there stays.
+	assert_true mkdir "${tdc_dir:?}/m"
+	assert_true touch "${tdc_dir:?}/m/f"
+	assert_true destroyfs_created "${tdc_dir:?}/m" jail pool/made ""
+	assert_true [ -f "${tdc_dir:?}/m/f" ]
+	# found: the directory stays, emptied.
+	assert_true destroyfs_created "${tdc_dir:?}/m" jail pool/made found
+	assert_true [ -d "${tdc_dir:?}/m" ]
+	assert_true dirempty "${tdc_dir:?}/m"
+	# missing: the path goes with what is below it.
+	assert_true touch "${tdc_dir:?}/m/f"
+	assert_true destroyfs_created "${tdc_dir:?}/m" jail pool/made missing
+	assert_false [ -e "${tdc_dir:?}/m" ]
+	# made_dir: the same.
+	assert_true mkdir "${tdc_dir:?}/m"
+	assert_true touch "${tdc_dir:?}/m/f"
+	assert_true destroyfs_created "${tdc_dir:?}/m" jail pool/made made_dir
+	assert_false [ -e "${tdc_dir:?}/m" ]
+	assert_false [ -e "${tdc_dir:?}/zfs.log" ]
+	# made_dataset: the dataset goes by its name, then the path.
+	assert_true mkdir "${tdc_dir:?}/m"
+	assert_true touch "${tdc_dir:?}/m/f"
+	assert_true destroyfs_created "${tdc_dir:?}/m" jail pool/made \
+	    made_dataset
+	assert_file - "${tdc_dir:?}/zfs.log" <<-EOF
+	zfs destroy -rf pool/made
+	EOF
+	assert_false [ -e "${tdc_dir:?}/m" ]
+	# made_dataset, where zfs destroy fails: the path stays.
+	assert_true mkdir "${tdc_dir:?}/m"
+	tdc_zfs_ret=1
+	assert_ret 1 destroyfs_created "${tdc_dir:?}/m" jail pool/made \
+	    made_dataset
+	assert_true [ -d "${tdc_dir:?}/m" ]
+)
+test_destroyfs_created() {
+	local tdc_dir
+
+	tdc_dir="$(mktemp -dt createfs)" || err 99 "mktemp"
+	assert_true _destroyfs_created "${tdc_dir:?}"
+	rm -rf "${tdc_dir:?}"
+}
+
 run_test_functions
