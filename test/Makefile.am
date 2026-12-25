@@ -121,6 +121,7 @@ TESTS=\
 	remove_many_file.sh \
 	remove_many_pipe.sh \
 	required_env.sh \
+	rm_rf_below.sh \
 	run_to_file.sh \
 	setup_traps.sh \
 	setvar.sh \

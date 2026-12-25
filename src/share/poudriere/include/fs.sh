@@ -524,3 +524,28 @@ destroyfs() {
 		esac
 	fi
 }
+
+# Remove everything below dir that is on dir's own filesystem; dir stays.
+# Where something is left, clear the file flags below dir, such as schg,
+# that stop the removal, and remove again: a tree with none set is walked
+# once.  A missing dir, or one that is not a directory, has nothing to
+# remove; dir/ follows a link at dir, as rm -rf dir/* does.
+# Returns: 1 when anything is left below dir.
+# Expects: nothing is mounted below dir: find does not enter a mount, but
+#   chflags reaches the root of one.
+rm_rf_below() {
+	[ $# -eq 1 ] || eargs rm_rf_below dir
+	local rrb_dir="${1:?}"
+
+	[ -d "${rrb_dir:?}" ] || return 0
+	# Not rm: a glob misses dotfiles, and rm -x empties a mount it is given.
+	# -delete warns of what it cannot remove but still exits 0.
+	find -x "${rrb_dir:?}/" -mindepth 1 -delete 2>/dev/null || :
+	if dirempty "${rrb_dir:?}"; then
+		return 0
+	fi
+	# -h: a link's target may be outside dir.
+	find -x "${rrb_dir:?}/" -mindepth 1 -exec chflags -h 0 {} + || :
+	find -x "${rrb_dir:?}/" -mindepth 1 -delete || :
+	dirempty "${rrb_dir:?}"
+}
