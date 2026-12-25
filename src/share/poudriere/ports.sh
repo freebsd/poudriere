@@ -176,11 +176,13 @@ git*) ;;
 	    err 1 "Branch (-B) only supported for SVN and git."
 esac
 
+# CLEANUP_HOOK of 'ports -c': remove what the create put at the mount point
+# with destroyfs_created, and the tree's settings.
+# Runs in: main process, from exit_handler
 cleanup_new_ports() {
 	msg "Error while creating ports tree, cleaning up." >&2
-	if [ "${CREATED_FS}" -eq 1 ] && [ "${METHOD}" != "null" ]; then
-		TMPFS_ALL=0 destroyfs ${PTMNT} ports || :
-	fi
+	destroyfs_created "${PTMNT?}" ports "${PTFS:-none}" \
+	    "${PTFS_RESULT-}" || :
 	rm -rf "${POUDRIERED:?}/ports/${PTNAME:?}" || :
 }
 
@@ -250,9 +252,14 @@ create)
 	[ "${PTFS}" != "none" ] && [ -d "${PTMNT}" ] && \
 	    err 1 "Directory ${PTMNT} already exists"
 
+	PTFS_RESULT=
+	# A signal waits until the hook is set and PTFS_RESULT says what
+	# createfs made.
+	critical_start
 	if [ "${METHOD}" != "null" ]; then
 		# This will exit if it fails to zfs create...
-		createfs ${PTNAME} ${PTMNT} ${PTFS:-none}
+		createfs "${PTNAME:?}" "${PTMNT:?}" "${PTFS:-none}" \
+		    PTFS_RESULT
 		# Ports runs without -e, but even if it did let's not
 		# short-circuit all of -e support in createfs.  It
 		# should have exited on error with err(), but be sure.
@@ -264,6 +271,7 @@ create)
 	# Wrap the ports creation in a special cleanup hook that will remove it
 	# if any error is encountered
 	CLEANUP_HOOK=cleanup_new_ports
+	critical_end
 
 	pset ${PTNAME} mnt ${PTMNT}
 	pset ${PTNAME} created_fs ${CREATED_FS}
