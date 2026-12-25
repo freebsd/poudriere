@@ -447,6 +447,26 @@ assert_counts() {
 	assert "${expected_skipped}" "${skipped}" "skipped should match"
 }
 
+# Run poudriere with the test's POUDRIERE_ETC, through SUDO, with one -v for
+# each level of VERBOSE; print the command first.
+# Returns: poudriere's status
+do_poudriere() {
+	[ $# -ge 1 ] || eargs do_poudriere command args
+	local verbose n
+
+	verbose=
+	n=0
+	until [ "${n}" -eq "${VERBOSE:?}" ]; do
+		verbose="${verbose:--}v"
+		n=$((n + 1))
+	done
+	msg "Running: ${POUDRIEREPATH:?} -e ${POUDRIERE_ETC:?}" \
+	    ${verbose:+"${verbose}"} "$@"
+	# SUDO is a command with its arguments, such as "timeout 240 sudo".
+	${SUDO?} "${POUDRIEREPATH:?}" -e "${POUDRIERE_ETC:?}" \
+	    ${verbose:+"${verbose}"} "$@"
+}
+
 do_bulk() {
 	local verbose n
 	local -;set -v
