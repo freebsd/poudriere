@@ -173,9 +173,14 @@ delete_jail() {
 	echo " done"
 }
 
+# CLEANUP_HOOK of create_jail: remove what the create put at the mount point
+# with destroyfs_created, and the jail's settings.
+# Runs in: main process, from exit_handler
 cleanup_new_jail() {
 	msg "Error while creating jail, cleaning up." >&2
-	delete_jail
+	destroyfs_created "${JAILMNT:?}" jail "${JAILFS:-none}" \
+	    "${JAILFS_RESULT-}" || :
+	rm -rfx "${POUDRIERED:?}/jails/${JAILNAME:?}" || :
 }
 
 # Lookup new version from newvers and set in jset version
@@ -1129,6 +1134,11 @@ create_jail() {
 	    ([ ! -d "${JAILMNT}" ] || dirempty "${JAILMNT}"); then
 		err 1 "Directory ${JAILMNT} expected to be populated from installworld already."
 	fi
+	# Wrap the jail creation in a special cleanup hook that will remove the jail
+	# if any error is encountered
+	JAILFS_RESULT=
+	# shellcheck disable=SC2034 # exit_handler runs it
+	CLEANUP_HOOK=cleanup_new_jail
 	[ -n "${JAILFS}" -a "${JAILFS}" != "none" ] && jset ${JAILNAME} fs ${JAILFS}
 	if [ -n "${VERSION}" ]; then
 		jset ${JAILNAME} version ${VERSION}
@@ -1139,12 +1149,13 @@ create_jail() {
 	[ -n "$SRCPATH" ] && jset ${JAILNAME} srcpath ${SRCPATH}
 	[ -n "${KERNEL}" ] && jset ${JAILNAME} kernel "${KERNEL}"
 
-	# Wrap the jail creation in a special cleanup hook that will remove the jail
-	# if any error is encountered
-	CLEANUP_HOOK=cleanup_new_jail
 	jset ${JAILNAME} method ${METHOD}
 	if [ "${METHOD}" != "null" ]; then
-		createfs ${JAILNAME} ${JAILMNT} ${JAILFS:-none}
+		# A signal waits until JAILFS_RESULT says what createfs made.
+		critical_start
+		createfs "${JAILNAME:?}" "${JAILMNT:?}" "${JAILFS:-none}" \
+		    JAILFS_RESULT
+		critical_end
 	fi
 	[ -n "${FCT}" ] && ${FCT} version_extra
 
