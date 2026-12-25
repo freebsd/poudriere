@@ -53,6 +53,7 @@ TESTS=\
 	read_file.sh \
 	relpath.sh \
 	relpath_common.sh \
+	rm_rf_below.sh \
 	shash_basic.sh \
 	skip_unless_root.sh \
 	stop_builders_pids.sh \
