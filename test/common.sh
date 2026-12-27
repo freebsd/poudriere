@@ -810,6 +810,9 @@ cleanup() {
 		rm -f "${TEST_CONTEXTS}"
 		;;
 	esac
+	# The leak check's own files, which a test function that exits leaves.
+	rm -f ${_PRE_TEST_ENV:+"${_PRE_TEST_ENV:?}"} \
+	    ${_PRE_TEST_TMPFILES:+"${_PRE_TEST_TMPFILES:?}"}
 	if type test_cleanup >/dev/null 2>&1; then
 		test_cleanup
 	fi

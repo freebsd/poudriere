@@ -148,6 +148,7 @@ TESTS=\
 	stripansi.sh \
 	test_contexts.sh \
 	test_contexts_expand.sh \
+	test_function_status.sh \
 	time_bounded_loop.sh \
 	timeout.sh \
 	timespec.sh \
