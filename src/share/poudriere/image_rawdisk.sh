@@ -80,10 +80,11 @@ zrawdisk_prepare()
 		compatibility_opt=""
 	fi
 	zpool create \
-		-O mountpoint=none \
-		-O compression=lz4 \
-		-O atime=off \
-		${compatibility_opt} \
+		$(zpool_create_opts \
+		    -O mountpoint=none \
+		    -O compression=lz4 \
+		    -O atime=off \
+		    ${compatibility_opt}) \
 		-R ${WRKDIR}/world ${zroot} /dev/${md}
 	zfs create -o mountpoint=none ${zroot}/ROOT
 	zfs create -o mountpoint=/ ${zroot}/ROOT/default

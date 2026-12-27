@@ -76,6 +76,9 @@ Options:
     -w size         -- Set the size of the swap partition
     -X excludefile  -- File containing the list in cpdup format
     -z set          -- Set
+    -Z zpoolopts    -- Extra zpool create options, '-o KEY=VAL' or '-O KEY=VAL',
+                       e.g. -Z '-o ashift=12'. May be repeated
+                       (zfs and zrawdisk types only)
 EOF
 	exit ${EX_USAGE}
 }
@@ -288,8 +291,10 @@ PKG_QUIET="-q"
 
 : ${PRE_BUILD_SCRIPT:=""}
 : ${POST_BUILD_SCRIPT:=""}
+# Only set from -Z, so that every entry has been validated.
+ZFS_POOL_OPTS=
 
-while getopts "A:bB:c:C:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
+while getopts "A:bB:c:C:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:Z:" FLAG; do
 	case "${FLAG}" in
 		A)
 			[ "${OPTARG#/}" = "${OPTARG}" ] && \
@@ -398,6 +403,9 @@ while getopts "A:bB:c:C:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
 			[ -n "${OPTARG}" ] || err 1 "Empty set name"
 			SETNAME="${OPTARG}"
 			;;
+		Z)
+			zpool_opts_add "${OPTARG}"
+			;;
 		*)
 			echo "Unknown flag '${FLAG}'"
 			usage
@@ -432,6 +440,8 @@ MEDIAREMAINDER=${MEDIAREMAINDER#*+}
 if [ "${MEDIATYPE}" = "none" ]; then
 	err 1 "Missing -t option"
 fi
+
+zpool_opts_check "${MAINMEDIATYPE}"
 
 ${MAINMEDIATYPE}_check ${SUBMEDIATYPE} || err 1 "${MAINMEDIATYPE}_check failed"
 

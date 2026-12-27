@@ -70,6 +70,7 @@ _image=(
 	'-t[type of image]::type:((iso iso+mfs iso+zmfs usb usb+mfs usb+zmfs rawdisk zrawdisk tar firmware rawfirmware))'
 	'-X[file containing the list in cpdup format]:file:_files'
 	'-z[set]::'
+	'*-Z[extra zpool create options, e.g. -o ashift=12]:zpoolopts:'
 )
 
 _jail=(
