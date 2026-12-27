@@ -563,10 +563,16 @@ collectpids() {
 			getvar "pid_num_${pid}" pid_test_context_num
 			pret=0
 			_wait "${pid}" || pret="$?"
-			MAIN_RET="$((MAIN_RET + pret))"
+			# Keep the worst: 99 (error), another failure, 77 (skip), 0.
+			case "${MAIN_RET:?}.${pret:?}" in
+			0.*|77.[!0]*|*.99) MAIN_RET="${pret:?}" ;;
+			esac
 			case "${pret}" in
 			0)
 				result="OK"
+				;;
+			77)
+				result="SKIP"
 				;;
 			*)
 				result="FAIL"
@@ -575,6 +581,7 @@ collectpids() {
 			exit_type=
 			case "${pret}" in
 			0) exit_type="PASS" ;;
+			77) exit_type="SKIP" ;;
 			*) exit_type="FAIL" ;;
 			esac
 			getvar "pid_test_start_${pid}" start

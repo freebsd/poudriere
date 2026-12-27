@@ -3,7 +3,8 @@ set -e
 set +e
 
 # runtest.sh runs each function of a test file on its own, and what a function
-# exits with, such as 77 where it cannot run, is its result.
+# exits with, such as 77 where it cannot run, is its result. The file's is the
+# worst of theirs: 99 (error), then any other failure, then 77, then 0.
 
 # Run functions.sh in dir with runtest.sh, as make check does.
 run_functions() (
@@ -43,6 +44,32 @@ assert_file_status() {
 add_test_function test_one_function_skips
 test_one_function_skips() {
 	assert_file_status 77 'exit 77' 'assert 1 1'
+}
+
+add_test_function test_every_function_skips
+test_every_function_skips() {
+	assert_file_status 77 'exit 77' 'exit 77'
+}
+
+add_test_function test_failure_outranks_a_skip
+test_failure_outranks_a_skip() {
+	assert_file_status 1 'exit 77' 'assert 1 0'
+}
+
+add_test_function test_error_outranks_a_failure
+test_error_outranks_a_failure() {
+	assert_file_status 99 'assert 1 0' 'exit 99' 'exit 77'
+}
+
+# Added up, these are 256, which a shell exits with as 0.
+add_test_function test_failures_are_not_added_up
+test_failures_are_not_added_up() {
+	assert_file_status 128 'exit 128' 'exit 128'
+}
+
+add_test_function test_failed_asserts_are_not_counted
+test_failed_asserts_are_not_counted() {
+	assert_file_status 1 'ASSERT_CONTINUE=1; assert 1 0; assert 1 0'
 }
 
 # What the function itself leaves in POUDRIERE_TMPDIR still fails it.

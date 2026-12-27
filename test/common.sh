@@ -867,8 +867,10 @@ cleanup() {
 	if [ "${EXITVAL:-0}" -gt 1 ]; then
 		echo "${EXITVAL} failures detected!" >&2
 	fi
-	case "${ret}" in
-	0) ret="${EXITVAL:-0}" ;;
+	# EXITVAL counts the failures, so it is not a status.
+	case "${ret:?}.${EXITVAL:-0}" in
+	0.0) ;;
+	0.*) ret=1 ;;
 	esac
 	echo "Exiting with status: ${ret}" >&2
 	case "${TEST_NUMS:+set}" in
