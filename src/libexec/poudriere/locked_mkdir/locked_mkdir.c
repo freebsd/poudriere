@@ -60,11 +60,9 @@
 #define main locked_mkdircmd
 #include "bltin/bltin.h"
 #include "helpers.h"
-#undef FILE
-#undef fclose
-#undef fdopen
-#undef fopen
-#undef fprintf
+#include "trap.h"
+#undef FILE	/* Avoid sh version */
+#undef fprintf	/* Avoid sh version */
 #endif
 
 static int dirfd = -1;
@@ -124,8 +122,10 @@ cleanup(void)
 		lockfd = -1;
 	}
 #ifdef SHELL
-	if (did_sigalrm == 1)
+	if (did_sigalrm == 1) {
+		alarm(0);
 		sigaction(SIGALRM, &oact, NULL);
+	}
 	trap_pop(SIGINFO, &oinfo);
 	errno = serrno;
 #endif
@@ -152,8 +152,10 @@ write_pid(const int dirfd, const char *lockdirpath, pid_t writepid)
 	    0666);
 	if (fd == -1) {
 		serrno = errno;
-		(void)unlinkat(dirfd, pidpath, 0);
-		(void)unlinkat(dirfd, lockdirpath, AT_REMOVEDIR);
+		if (unlinkat(dirfd, pidpath, 0) != 0)
+			warn("unlink %s", pidpath);
+		if (unlinkat(dirfd, lockdirpath, AT_REMOVEDIR) != 0)
+			warn("unlinkdir %s", lockdirpath);
 #ifdef SHELL
 		cleanup();
 		INTON;
@@ -164,8 +166,10 @@ write_pid(const int dirfd, const char *lockdirpath, pid_t writepid)
 	if ((f = fdopen(fd, "w")) == NULL) {
 		serrno = errno;
 		close(fd);
-		(void)funlinkat(dirfd, pidpath, fd, 0);
-		(void)unlinkat(dirfd, lockdirpath, AT_REMOVEDIR);
+		if (funlinkat(dirfd, pidpath, fd, 0) != 0)
+			warn("funlink %s", pidpath);
+		if (unlinkat(dirfd, lockdirpath, AT_REMOVEDIR) != 0)
+			warn("unlinkdir %s", lockdirpath);
 #ifdef SHELL
 		cleanup();
 		INTON;
@@ -174,10 +178,12 @@ write_pid(const int dirfd, const char *lockdirpath, pid_t writepid)
 		err(1, "fdopen: %s", pidpath);
 	}
 
-	if (fprintf(f, "%u", writepid) < 0) {
+	if (fprintf(f, "%u\n", writepid) < 0) {
 		serrno = errno;
-		(void)funlinkat(dirfd, pidpath, fd, 0);
-		(void)unlinkat(dirfd, lockdirpath, AT_REMOVEDIR);
+		if (funlinkat(dirfd, pidpath, fd, 0) != 0)
+			warn("funlink %s", pidpath);
+		if (unlinkat(dirfd, lockdirpath, AT_REMOVEDIR) != 0)
+			warn("unlinkdir %s", lockdirpath);
 #ifdef SHELL
 		fclose(f);
 		cleanup();
@@ -189,8 +195,10 @@ write_pid(const int dirfd, const char *lockdirpath, pid_t writepid)
 
 	if (fclose(f) != 0) {
 		serrno = errno;
-		(void)funlinkat(dirfd, pidpath, fd, 0);
-		(void)unlinkat(dirfd, lockdirpath, AT_REMOVEDIR);
+		if (funlinkat(dirfd, pidpath, fd, 0) != 0)
+			warn("funlink %s", pidpath);
+		if (unlinkat(dirfd, lockdirpath, AT_REMOVEDIR) != 0)
+			warn("unlinkdir %s", lockdirpath);
 #ifdef SHELL
 		cleanup();
 		INTON;
@@ -206,6 +214,7 @@ stale_lock(const int dirfd, const char *lockdirpath, pid_t *outpid)
 	FILE *f;
 	char pidpath[MAXPATHLEN], pidbuf[16];
 	char *end;
+	size_t pidlen;
 	pid_t pid;
 	bool stale;
 	int fd;
@@ -227,13 +236,20 @@ stale_lock(const int dirfd, const char *lockdirpath, pid_t *outpid)
 	/* Read failure is fatal. */
 	if (fgets(pidbuf, sizeof(pidbuf), f) == NULL) {
 #ifdef SHELL
+		int serrno = errno;
 		fclose(f);
+		errno = serrno;
 		cleanup();
 		INTON;
 #endif
-		err(1, "%s", "fread(pid)");
+		if (ferror(f))
+			err(1, "fread(pid)");
+		else
+			errx(1, "fread(pid): no data in %s", pidpath);
 	}
-
+	pidlen = strlen(pidbuf);
+	if (pidbuf[pidlen - 1] == '\n')
+		pidbuf[--pidlen] = '\0';
 	/* Bad pid is considered stale. */
 	errno = 0;
 	pid = strtol(pidbuf, &end, 10);
@@ -249,8 +265,11 @@ done:
 		 * This won't race with other locked_mkdir since we hold
 		 * the flock.
 		 */
-		if (f != NULL)
-			(void)funlinkat(dirfd, pidpath, fd, 0);
+		if (f != NULL) {
+			if (funlinkat(dirfd, pidpath, fd, 0) != 0) {
+				warn("funlink %s", pidpath);
+			}
+		}
 	}
 	if (f != NULL)
 		fclose(f);
@@ -282,7 +301,8 @@ main(int argc, char **argv)
 	int kq, lockdirfd, waitsec, nevents;
 	pid_t writepid, lockpid;
 #ifdef SHELL
-	int serrno;
+	int ret, serrno, sig;
+	struct timespec deadline, now;
 
 	dirfd = -1;
 	lockfd = -1;
@@ -316,10 +336,8 @@ main(int argc, char **argv)
 	dirfd = open(dirpath, O_RDONLY | O_DIRECTORY);
 	if (dirfd == -1) {
 #ifdef SHELL
-		serrno = errno;
 		cleanup();
 		INTON;
-		errno = serrno;
 #endif
 		err(1, "%s", "opendir");
 	}
@@ -341,12 +359,19 @@ main(int argc, char **argv)
 	while (lockfd == -1 && !timed_out)
 		lockfd = acquire_lock(dirfd, pathbuf);
 	waitsec = alarm(0);
+#ifdef SHELL
+	sigaction(SIGALRM, &oact, NULL);
+	did_sigalrm = 0;
+#endif
 	if (lockfd == -1) {		/* We failed to acquire the lock. */
 #ifdef SHELL
 		cleanup();
 		INTON;
 #endif
-		return (EX_TEMPFAIL);
+		if (timed_out)
+			return (124);
+		else
+			return (EX_TEMPFAIL);
 	}
 
 	/* At this point, we own the lock. */
@@ -388,6 +413,11 @@ retry:
 
 	timeout.tv_sec = waitsec;
 	timeout.tv_nsec = 0;
+#ifdef SHELL
+	/* clock_gettime(2) fails only for a bad clock or timespec. */
+	(void)clock_gettime(CLOCK_MONOTONIC, &deadline);
+	deadline.tv_sec += waitsec;
+#endif
 
 	if ((kq = kqueue()) == -1) {
 #ifdef SHELL
@@ -408,18 +438,42 @@ retry:
 		    EV_ADD | EV_ENABLE | EV_ONESHOT, NOTE_EXIT, 0, NULL);
 	}
 
+#ifdef SHELL
+retry_kevent:
+#endif
 	switch (kevent(kq, (struct kevent *)&event, nevents,
 	    (struct kevent *)&event, nevents, &timeout)) {
 	    case -1:
 #ifdef SHELL
 		serrno = errno;
+		if ((timeout.tv_sec > 0 || timeout.tv_nsec > 0) &&
+		    serrno == EINTR) {
+			sig = pendingsig;
+			if (sig == 0) {
+				/* Wait only for what is left of the limit. */
+				(void)clock_gettime(CLOCK_MONOTONIC, &now);
+				timespecsub(&deadline, &now, &timeout);
+				if (timeout.tv_sec < 0)
+					timespecclear(&timeout);
+				goto retry_kevent;
+			}
+			ret = 128 + sig;
+		} else {
+			ret = EX_OSERR;
+		}
 		close(kq);
 		close(lockdirfd);
 		cleanup();
 		INTON;
 		errno = serrno;
+		if (errno == EINTR) {
+			exit(ret);
+		} else {
+			err(ret, "kevent");
+		}
+#else
+		err(EX_OSERR, "%s", "kevent");
 #endif
-		err(1, "%s", "kevent()");
 		/* NOTREACHED */
 	    case 0:
 		/* Timeout */
@@ -429,7 +483,7 @@ retry:
 		cleanup();
 		INTON;
 #endif
-		return (EX_TEMPFAIL);
+		return (124);
 		/* NOTREACHED */
 	    default:
 		break;

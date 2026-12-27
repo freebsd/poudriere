@@ -1,7 +1,7 @@
 
 # Poudriere can optionally use ZFS for its ports/jail storage. For
 # ZFS define ZPOOL, otherwise set NO_ZFS=yes
-# 
+#
 #### ZFS
 # The pool where poudriere will create all the filesystems it needs
 # poudriere will use ${ZPOOL}/${ZROOTFS} as its root
@@ -15,7 +15,7 @@
 # To not use ZFS, define NO_ZFS=yes
 #NO_ZFS=yes
 
-# root of the poudriere zfs filesystem, by default /poudriere
+# root of the poudriere ZFS filesystem, by default /poudriere
 # ZROOTFS=/poudriere
 
 # the host where to download sets for the jails setup
@@ -39,7 +39,7 @@ RESOLV_CONF=/etc/resolv.conf
 BASEFS=/usr/local/poudriere
 
 # The directory where the jail will store the packages and logs
-# by default a zfs filesystem will be created and set to
+# by default a ZFS filesystem will be created and set to
 # ${BASEFS}/data
 #
 #POUDRIERE_DATA=${BASEFS}/data
@@ -52,6 +52,7 @@ USE_PORTLINT=no
 # wrkdir    - Use tmpfs(5) for port building WRKDIRPREFIX
 # data      - Use tmpfs(5) for poudriere cache/temp build data
 # localbase - Use tmpfs(5) for LOCALBASE (installing ports for packaging/testing)
+# image     - Use tmpfs(5) for image builds
 # all       - Run the entire build in memory, including builder jails.
 # yes       - Enables tmpfs(5) for wrkdir and data
 # no        - Disable use of tmpfs(5)
@@ -62,7 +63,7 @@ USE_TMPFS=yes
 # (default: none)
 #TMPFS_LIMIT=8
 
-# List of package globs that are not allowed to use tmpfs for their WRKDIR
+# List of package patterns that are not allowed to use tmpfs for their WRKDIR
 # Note that you *must* set TMPFS_BLACKLIST_TMPDIR
 # EXAMPLE: TMPFS_BLACKLIST="rust"
 
@@ -75,6 +76,8 @@ USE_TMPFS=yes
 # in GiB (default: none)
 # This can also be set per PKGBASE, such as MAX_MEMORY_rust=20.
 # Package names with hyphens (-) should be replaced with underscores (_).
+# MAX_MEMORY_BYTES can also be used in the same manner but only
+# 1 form should be used together.
 #MAX_MEMORY=8
 
 # How many file descriptors to limit each jail process to (default: 8192)
@@ -88,14 +91,14 @@ USE_TMPFS=yes
 # the required distfiles.
 DISTFILES_CACHE=/usr/ports/distfiles
 
-# If set the ports tree marked to use git will use the defined
-# mirror (default: git.FreeBSD.org/port.git)
+# If set the source tree marked to use git will use the defined
+# mirror (default: git.FreeBSD.org/src.git)
 #
 # Example to use github mirror:
 #GIT_BASEURL=github.com/freebsd/freebsd-src.git
 
-# If set the source tree marked to use git will use the defined
-# mirror (default: git.FreeBSD.org/src.git)
+# If set the ports tree marked to use git will use the defined
+# mirror (default: git.FreeBSD.org/ports.git)
 #
 # Example to use github mirror:
 #GIT_PORTSURL=github.com/freebsd/freebsd-ports.git
@@ -103,7 +106,7 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # If set the ports tree or source tree marked to use svn will use the defined
 # mirror (default: svn.FreeBSD.org)
 # The SSL fingerprints are published here:
-# https://www.freebsd.org/doc/en_US.ISO8859-1/books/handbook/svn.html#svn-mirrors
+# https://docs.freebsd.org/en/books/handbook/mirrors/#svn
 #SVN_HOST=svn.FreeBSD.org
 
 # Automatic OPTION change detection
@@ -111,6 +114,7 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # the current options to be built. If they differ, the existing package
 # will be deleted and the port will be rebuilt.
 # Valid options: yes, no, verbose
+# Default: verbose
 # verbose will display the old and new options
 #CHECK_CHANGED_OPTIONS=verbose
 
@@ -135,7 +139,7 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # Default: no
 #BAD_PKGNAME_DEPS_ARE_FATAL=yes
 
-# Path to the RSA key to sign the PKG repo with. See pkg-repo(8)
+# Path to the private key to sign the PKG repo with. See pkg-repo(8)
 # This produces a repo that supports SIGNATURE_TYPE=PUBKEY
 # Default: not set
 #PKG_REPO_SIGNING_KEY=/etc/ssl/keys/repo.key
@@ -184,7 +188,7 @@ DISTFILES_CACHE=/usr/ports/distfiles
 
 # parallel build support.
 #
-# By default poudriere uses hw.ncpu to determine the number of builders.
+# By default poudriere uses nproc(1) to determine the number of builders.
 # You can override this default by changing PARALLEL_JOBS here, or
 # by specifying the -J flag to bulk/testport.
 #
@@ -200,8 +204,8 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # SAVE_WRKDIR=yes
 
 # Choose the default format for the workdir packing: could be tar,tgz,tbz,txz,tzst
-# default is tbz
-# WRKDIR_ARCHIVE_FORMAT=tbz
+# default is txz
+# WRKDIR_ARCHIVE_FORMAT=txz
 
 # Disable Linux support
 # NOLINUX=yes
@@ -225,10 +229,14 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # Use the following to allow it anyway
 # ALLOW_MAKE_JOBS=yes
 
-# List of packages that will always be allowed to use MAKE_JOBS
+# List of package name patterns that will always be allowed to use MAKE_JOBS
 # regardless of ALLOW_MAKE_JOBS. This is useful for allowing ports
 # which holdup the rest of the queue to build more quickly.
 #ALLOW_MAKE_JOBS_PACKAGES="pkg ccache py*"
+
+# List of package name patterns that should never build at the same time.
+# Default: none
+#MUTUALLY_EXCLUSIVE_BUILD_PACKAGES="llvm* rust* gcc*"
 
 # Timestamp every line of build logs
 # Default: no
@@ -236,6 +244,8 @@ DISTFILES_CACHE=/usr/ports/distfiles
 
 # This defines the max time (in seconds) that a command may run for a build
 # before it is killed for taking too long. Default: 86400
+# This can also be set per PKGBASE, such as MAX_EXECUTION_TIME_RStudio=86400.
+# Package names with hyphens (-) should be replaced with underscores (_).
 #MAX_EXECUTION_TIME=86400
 
 # This defines the time (in seconds) before a command is considered to
@@ -254,6 +264,8 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # packages fail to build. Ignored ports are considered successful.
 # This can be set to 'no' to only commit the packages once no failures
 # are encountered.
+# This also controls whether hook 'pkgrepo publish' is called regardless of
+# ATOMIC_PACKAGE_REPOSITORY.
 # Default: yes
 #COMMIT_PACKAGES_ON_FAILURE=yes
 
@@ -283,6 +295,12 @@ DISTFILES_CACHE=/usr/ports/distfiles
 # This is a necessary setup for reproducible builds.
 #PRESERVE_TIMESTAMP=yes
 
+# Omit non-deterministic annotations from package metadata (e.g.
+# 'build_timestamp' or 'built_by')
+# This is a necessary setup for reproducible builds.
+# Default: yes
+#PKG_REPRODUCIBLE=yes
+
 # Define to yes to build and stage as a regular user
 # Default: yes, unless CCACHE_DIR is set and CCACHE_DIR_NON_ROOT_SAFE is not
 # set.  Note that to use ccache with BUILD_AS_NON_ROOT you will need to
@@ -301,7 +319,7 @@ DISTFILES_CACHE=/usr/ports/distfiles
 #PORTBUILD_UID=65534
 #PORTBUILD_GID=65534
 
-# Define pkgname globs to boost priority for
+# Define pkgname patterns to boost priority for
 # Default: none
 #PRIORITY_BOOST="pypy openoffice*"
 
@@ -377,5 +395,46 @@ DISTFILES_CACHE=/usr/ports/distfiles
 #PACKAGE_FETCH_BLACKLIST=""
 # Alternatively a whitelist can be created to only allow specific packages to
 # be fetched.
-# Default: everything
+# Default: "*"
 #PACKAGE_FETCH_WHITELIST="gcc* rust llvm*"
+
+# If the ports tree is a git checkout then it is inspected for whether it
+# is "dirty". This information is stored in a package annotation to help
+# with debugging. It can be slow over NFS.
+# Set to "no" to disable.
+# Default: yes
+#GIT_TREE_DIRTY_CHECK=yes
+
+# The devfs ruleset to apply inside the jail to /dev
+# See /etc/defaults/devfs.rules for the default one
+#DEVFS_RULESET=4
+
+# Have pkg create the repo such that each package is named with the short hash
+# of its file contents in the package filename, with symlinks to the traditional
+# package filenames. The packagesite.yaml file will point to the hashed version
+# of these files. By using hashed pkg filenames, this allows users to lazily
+# cache packages without conflicting with the existing packages, or serving stale
+# packages from a cache. Once the packages are synced the much
+# smaller meta files can then be synced. Allowing a near atomic update of the repo.
+# On caching CDNs this means a need to purge 2-5 files instead of all pkgs that
+# have been updated.
+# The symlinks are only required for the local poudriere for resovling dependencies,
+# they do not need to be uploaded to the CDN.
+#PKG_HASH="no"
+
+# Use an immutable base in the jail.
+# This feature is evolving and subject to change.
+# Options: "no", "yes", "nullfs", or "schg".
+# "yes" uses "schg".
+# Default: "no"
+#IMMUTABLE_BASE="no"
+
+# Packages which should not be force rebuilt if it uses a shared library
+# which no dependency provides. It is likely failing stage-qa.
+# This likely indicates a bug with the port, and possibly Poudriere. Please
+# do report any cases to the port maintainer.
+# In the meantime you can avoid the forced rebuild and only do so if
+# another incremental decision does it. For example, version update.
+# patterns can be used.
+# Default: ""
+#ORPHAN_SHLIB_REBUILD_IGNORELIST="bootstrap-openjdk*"

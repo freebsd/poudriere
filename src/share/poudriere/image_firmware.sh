@@ -43,6 +43,7 @@ firmware_check()
 
 firmware_prepare()
 {
+	:
 }
 
 firmware_build()
@@ -57,12 +58,14 @@ firmware_build()
 	# Because rootfs is readonly, it create ramdisks for /etc and /var
 	# Then we need to replace /tmp by a symlink to /var/tmp
 	# For more information, read /etc/rc.initdiskless
-	echo "/dev/gpt/${IMAGENAME}1 / ufs ro 1 1" >> ${WRKDIR}/world/etc/fstab
-	echo '/dev/gpt/cfg  /cfg  ufs rw,noatime,noauto        2 2' >> ${WRKDIR}/world/etc/fstab
-	echo '/dev/gpt/data /data ufs rw,noatime,noauto,failok 2 2' >> ${WRKDIR}/world/etc/fstab
-	if [ -n "${SWAPSIZE}" -a "${SWAPSIZE}" != "0" ]; then
-		echo '/dev/gpt/swapspace none swap sw 0 0' >> ${WRKDIR}/world/etc/fstab
-	fi
+	{
+		echo "/dev/gpt/${IMAGENAME}1 / ufs ro 1 1"
+		echo '/dev/gpt/cfg  /cfg  ufs rw,noatime,noauto        2 2'
+		echo '/dev/gpt/data /data ufs rw,noatime,noauto,failok 2 2'
+		if [ -n "${SWAPSIZE}" -a "${SWAPSIZE}" != "0" ]; then
+			echo '/dev/gpt/swapspace none swap sw 0 0'
+		fi
+	} >> "${WRKDIR}/world/etc/fstab"
 
 	# Enable diskless(8) mode
 	touch ${WRKDIR}/world/etc/diskless
@@ -76,7 +79,7 @@ firmware_build()
 		mkdir -p ${WRKDIR}/world/etc/local
 		tar -C ${WRKDIR}/world -X ${excludelist} -cf - usr/local/etc/ | \
 		    tar -xf - -C ${WRKDIR}/world/etc/local --strip-components=3
-		rm -rf ${WRKDIR}/world/usr/local/etc
+		rm -rf ${WRKDIR:?}/world/usr/local/etc
 		ln -s /etc/local ${WRKDIR}/world/usr/local/etc
 	fi
 	# Copy /etc and /var to /conf/base as "reference"
@@ -89,7 +92,7 @@ firmware_build()
 	echo "$CFG_SIZE" > ${WRKDIR}/world/conf/base/var/md_size
 	echo "mount -o ro /dev/gpt/cfg" > ${WRKDIR}/world/conf/default/etc/remount
 	# replace /tmp by a symlink to /var/tmp
-	rm -rf ${WRKDIR}/world/tmp
+	rm -rf ${WRKDIR:?}/world/tmp
 	ln -s /var/tmp ${WRKDIR}/world/tmp
 
 	# Copy save_cfg to /etc
@@ -109,10 +112,10 @@ firmware_build()
 	FTMPDIR=`mktemp -d -t poudriere-firmware` || exit 1
 	# Set proper permissions to this empty directory: /cfg (so /etc) and /data once mounted will inherit them
 	chmod -R 755 ${FTMPDIR}
-	makefs -B little -s ${CFG_SIZE} ${WRKDIR}/cfg.img ${FTMPDIR}
-	makefs -B little -s ${DATA_SIZE} ${WRKDIR}/data.img ${FTMPDIR}
+	makefs -B little -s ${CFG_SIZE} -o optimization=space,minfree=0,label=cfg ${WRKDIR}/cfg.img ${FTMPDIR}
+	makefs -B little -s ${DATA_SIZE} -o label=data ${WRKDIR}/data.img ${FTMPDIR}
 	rm -rf ${FTMPDIR}
-	makefs -B little -s ${OS_SIZE}m -o label=${IMAGENAME} \
+	makefs -B little -s ${OS_SIZE}m -o optimization=space,minfree=0,label=${IMAGENAME} \
 		-o version=2 ${WRKDIR}/raw.img ${WRKDIR}/world
 }
 
@@ -129,10 +132,21 @@ firmware_generate()
 		fi
 	fi
 	espfilename=$(mktemp /tmp/efiboot.XXXXXX)
-	make_esp_file ${espfilename} ${ESP_SIZE} ${WRKDIR}/world/boot/loader.efi
-	mkimg -s gpt -C ${IMAGESIZE} -b ${mnt}/boot/pmbr \
-		-p efi:=${espfilename} \
-		-p freebsd-boot:=${mnt}/boot/gptboot \
+	make_esp_file ${espfilename} ${ESP_SIZE} ${WRKDIR}/world/boot/gptboot.efi
+	# Some platform (ie: aarch64) doesn't have MBR bootloader
+	if [ -f ${mnt}/boot/pmbr ]; then
+		pmbr="-b ${mnt}/boot/pmbr"
+	else
+		pmbr=""
+	fi
+	if [ -f ${mnt}/boot/gptboot ]; then
+		gptboot="-p freebsd-boot:=${mnt}/boot/gptboot"
+	else
+		gptboot=""
+	fi
+	mkimg -s gpt -C ${IMAGESIZE} ${pmbr} \
+		-p efi/efiboot0:=${espfilename} \
+		${gptboot} \
 		-p freebsd-ufs/${IMAGENAME}1:=${WRKDIR}/raw.img \
 		-p freebsd-ufs/${IMAGENAME}2:=${WRKDIR}/raw.img \
 		-p freebsd-ufs/cfg:=${WRKDIR}/cfg.img \
@@ -141,6 +155,7 @@ firmware_generate()
 		${SWAPLAST} \
 		-o "${OUTPUTDIR}/${FINALIMAGE}"
 	rm -rf ${espfilename}
+	mv ${WRKDIR}/raw.img "${OUTPUTDIR}/${IMAGENAME}"-upgrade.img
 }
 
 rawfirmware_check()
@@ -151,6 +166,7 @@ rawfirmware_check()
 
 rawfirmware_prepare()
 {
+	:
 }
 
 rawfirmware_build()
@@ -165,12 +181,14 @@ rawfirmware_build()
 	# Because rootfs is readonly, it create ramdisks for /etc and /var
 	# Then we need to replace /tmp by a symlink to /var/tmp
 	# For more information, read /etc/rc.initdiskless
-	echo "/dev/gpt/${IMAGENAME}1 / ufs ro 1 1" >> ${WRKDIR}/world/etc/fstab
-	echo '/dev/gpt/cfg  /cfg  ufs rw,noatime,noauto        2 2' >> ${WRKDIR}/world/etc/fstab
-	echo '/dev/gpt/data /data ufs rw,noatime,noauto,failok 2 2' >> ${WRKDIR}/world/etc/fstab
-	if [ -n "${SWAPSIZE}" -a "${SWAPSIZE}" != "0" ]; then
-		echo '/dev/gpt/swapspace none swap sw 0 0' >> ${WRKDIR}/world/etc/fstab
-	fi
+	{
+		echo "/dev/gpt/${IMAGENAME}1 / ufs ro 1 1"
+		echo '/dev/gpt/cfg  /cfg  ufs rw,noatime,noauto        2 2'
+		echo '/dev/gpt/data /data ufs rw,noatime,noauto,failok 2 2'
+		if [ -n "${SWAPSIZE}" -a "${SWAPSIZE}" != "0" ]; then
+			echo '/dev/gpt/swapspace none swap sw 0 0'
+		fi
+	} >> "${WRKDIR}/world/etc/fstab"
 
 	# Enable diskless(8) mode
 	touch ${WRKDIR}/world/etc/diskless
@@ -184,7 +202,7 @@ rawfirmware_build()
 		mkdir -p ${WRKDIR}/world/etc/local
 		tar -C ${WRKDIR}/world -X ${excludelist} -cf - usr/local/etc/ | \
 		    tar -xf - -C ${WRKDIR}/world/etc/local --strip-components=3
-		rm -rf ${WRKDIR}/world/usr/local/etc
+		rm -rf ${WRKDIR:?}/world/usr/local/etc
 		ln -s /etc/local ${WRKDIR}/world/usr/local/etc
 	fi
 	# Copy /etc and /var to /conf/base as "reference"
@@ -197,7 +215,7 @@ rawfirmware_build()
 	echo "$CFG_SIZE" > ${WRKDIR}/world/conf/base/var/md_size
 	echo "mount -o ro /dev/gpt/cfg" > ${WRKDIR}/world/conf/default/etc/remount
 	# replace /tmp by a symlink to /var/tmp
-	rm -rf ${WRKDIR}/world/tmp
+	rm -rf ${WRKDIR:?}/world/tmp
 	ln -s /var/tmp ${WRKDIR}/world/tmp
 
 	# Copy save_cfg to /etc
@@ -217,10 +235,10 @@ rawfirmware_build()
 	FTMPDIR=`mktemp -d -t poudriere-firmware` || exit 1
 	# Set proper permissions to this empty directory: /cfg (so /etc) and /data once mounted will inherit them
 	chmod -R 755 ${FTMPDIR}
-	makefs -B little -s ${CFG_SIZE} ${WRKDIR}/cfg.img ${FTMPDIR}
-	makefs -B little -s ${DATA_SIZE} ${WRKDIR}/data.img ${FTMPDIR}
+	makefs -B little -s ${CFG_SIZE} -o optimization=space,minfree=0,label=cfg ${WRKDIR}/cfg.img ${FTMPDIR}
+	makefs -B little -s ${DATA_SIZE} -o label=data ${WRKDIR}/data.img ${FTMPDIR}
 	rm -rf ${FTMPDIR}
-	makefs -B little -s ${OS_SIZE}m -o label=${IMAGENAME} \
+	makefs -B little -s ${OS_SIZE}m -o optimization=space,minfree=0,label=${IMAGENAME} \
 		-o version=2 ${WRKDIR}/raw.img ${WRKDIR}/world
 }
 

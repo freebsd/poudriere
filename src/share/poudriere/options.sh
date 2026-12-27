@@ -51,6 +51,9 @@ Options:
 EOF
 	exit ${EX_USAGE}
 }
+injail() {
+	"$@"
+}
 
 ARCH=
 PTNAME=default
@@ -60,6 +63,7 @@ DO_RECURSE=y
 DEFAULT_COMMAND=config-conditional
 RECURSE_COMMAND=config-recursive
 OFLAG=0
+NEED_D4P=1
 
 [ $# -eq 0 ] && usage
 
@@ -119,6 +123,7 @@ while getopts "a:cCj:f:o:p:nrsz:" FLAG; do
 			COMMAND=rmconfig
 			COMMAND_FLAG="${FLAG}"
 			RECURSE_COMMAND=rmconfig-recursive
+			NEED_D4P=0
 			;;
 		s)
 			if [ -n "${COMMAND}" ]; then
@@ -128,6 +133,7 @@ while getopts "a:cCj:f:o:p:nrsz:" FLAG; do
 			COMMAND=showconfig
 			COMMAND_FLAG="${FLAG}"
 			RECURSE_COMMAND=showconfig-recursive
+			NEED_D4P=0
 			;;
 		z)
 			[ -n "${OPTARG}" ] || err 1 "Empty set name"
@@ -153,9 +159,17 @@ if [ -n "${JAILNAME}" -a -n "${ARCH}" ]; then
 fi
 
 export PORTSDIR=`pget ${PTNAME} mnt`
-[ -d "${PORTSDIR}/ports" ] && PORTSDIR="${PORTSDIR}/ports"
+[ -d "${PORTSDIR:?}/ports" ] && PORTSDIR="${PORTSDIR:?}/ports"
 [ -z "${PORTSDIR}" ] && err 1 "No such ports tree: ${PTNAME}"
-command -v dialog4ports >/dev/null 2>&1 || err 1 "You must have ports-mgmt/dialog4ports installed on the host to use this command."
+if [ "${NEED_D4P}" -eq 1 ]; then
+	if command -v portconfig >/dev/null 2>&1; then
+		d4p=portconfig
+	elif command -v dialog4ports >/dev/null 2>&1; then
+		d4p=dialog4ports
+	else
+		err 1 "You must have ports-mgmt/dialog4ports or ports-mgmt/portconfig installed on the host to use this command."
+	fi
+fi
 
 read_packages_from_params "$@"
 
@@ -186,14 +200,19 @@ options_cleanup() {
 	rm -f ${__MAKE_CONF}
 }
 setup_makeconf ${__MAKE_CONF} "${JAILNAME}" "${PTNAME}" "${SETNAME}"
+setup_ports_env "" "${__MAKE_CONF}"
+inhost fetch_global_port_vars
 
 export TERM=${SAVED_TERM}
-for originspec in $(listed_ports show_moved); do
-	originspec_decode "${originspec}" origin flavor
-	[ -d ${PORTSDIR}/${origin} ] || err 1 "No such port: ${origin}"
+ports="$(inhost listed_ports show_moved)" ||
+    err "$?" "Failed to list ports"
+for originspec in ${ports}; do
+	originspec_decode "${originspec}" origin flavor ''
+	[ -d "${MASTERMNT}${PORTSDIR:?}/${origin}" ] || err 1 "No such port: ${origin}"
 	env ${flavor:+FLAVOR=${flavor}} \
 	make PORT_DBDIR=${PORT_DBDIR} \
-		-C ${PORTSDIR}/${origin} \
+		PORTSDIR=${MASTERMNT}${PORTSDIR} \
+		-C ${MASTERMNT}${PORTSDIR}/${origin} \
 		${COMMAND}
 	case "${COMMAND}" in
 	showconfig|config-conditional)
@@ -204,10 +223,11 @@ for originspec in $(listed_ports show_moved); do
 	if [ -n "${DO_RECURSE}" ]; then
 		env ${flavor:+FLAVOR=${flavor}} \
 		make PORT_DBDIR=${PORT_DBDIR} \
+			PORTSDIR=${MASTERMNT}${PORTSDIR} \
 			PKG_BIN=`which pkg-static` \
-			DIALOG4PORTS=`which dialog4ports` \
+			DIALOG4PORTS=`which $d4p` \
 			LOCALBASE=/nonexistent \
-			-C ${PORTSDIR}/${origin} \
+			-C ${MASTERMNT}${PORTSDIR}/${origin} \
 			${RECURSE_COMMAND}
 	fi
 done

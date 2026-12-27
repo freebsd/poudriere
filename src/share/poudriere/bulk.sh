@@ -47,6 +47,8 @@ Options:
                    -f file.  Implies -c for -a.
     -c          -- Clean all the previously built binary packages and logs.
     -F          -- Only fetch from original master_site (skip FreeBSD mirrors)
+    -H          -- Create a repository where the package filenames contain the
+                   short hash of the contents.
     -I          -- Advanced Interactive mode. Leaves jail running with ports
                    installed after test.
     -i          -- Interactive mode. Enter jail for interactive testing and
@@ -58,7 +60,7 @@ Options:
     -k          -- When doing testing with -t, don't consider failures as
                    fatal; don't skip dependent ports on findings.
     -N          -- Do not build package repository when build completed
-    -NN         -- Do not commit package repository when build completed
+    -NN         -- Do not commit/publish package repository when build completed
     -n          -- Dry-run. Show what will be done, but do not build
                    any packages.
     -O overlays -- Specify extra ports trees to overlay
@@ -81,11 +83,12 @@ EOF
 }
 
 bulk_cleanup() {
-	[ -n "${CRASHED}" ] && run_hook bulk crashed
+	if [ -n "${CRASHED}" ]; then
+		run_hook bulk crashed
+	fi
 }
 
 PTNAME="default"
-SKIP_RECURSIVE_REBUILD=0
 SETNAME=""
 CLEAN=0
 CLEAN_LISTED=0
@@ -96,9 +99,11 @@ INTERACTIVE_MODE=0
 OVERLAYS=""
 COMMIT=1
 
-[ $# -eq 0 ] && usage
+if [ $# -eq 0 ]; then
+	usage
+fi
 
-while getopts "ab:B:CcFf:iIj:J:knNO:p:RrSTtvwz:" FLAG; do
+while getopts "ab:B:CcFf:HiIj:J:knNO:p:RrSTtvwz:" FLAG; do
 	case "${FLAG}" in
 		a)
 			ALL=1
@@ -122,9 +127,13 @@ while getopts "ab:B:CcFf:iIj:J:knNO:p:RrSTtvwz:" FLAG; do
 		f)
 			# If this is a relative path, add in ${PWD} as
 			# a cd / was done.
-			[ "${OPTARG#/}" = "${OPTARG}" ] && \
-			    OPTARG="${SAVED_PWD}/${OPTARG}"
+			if [ "${OPTARG#/}" = "${OPTARG}" ]; then
+				OPTARG="${SAVED_PWD}/${OPTARG}"
+			fi
 			LISTPKGS="${LISTPKGS:+${LISTPKGS} }${OPTARG}"
+			;;
+		H)
+			PKG_REPO_FLAGS="${PKG_REPO_FLAGS:+${PKG_REPO_FLAGS} }--hash --symlink"
 			;;
 		I)
 			INTERACTIVE_MODE=2
@@ -150,9 +159,6 @@ while getopts "ab:B:CcFf:iIj:J:knNO:p:RrSTtvwz:" FLAG; do
 			if [ "${NFLAG}" -eq 2 ]; then
 				# Don't commit the packages.  This is effectively
 				# the same as -n but does an actual build.
-				if [ "${ATOMIC_PACKAGE_REPOSITORY}" != "yes" ]; then
-					err ${EX_USAGE} "-NN only makes sense with ATOMIC_PACKAGE_REPOSITORY=yes"
-				fi
 				COMMIT=0
 			fi
 			;;
@@ -211,18 +217,21 @@ if [ ${ALL} -eq 1 -a ${CLEAN_LISTED} -eq 1 ]; then
 	CLEAN_LISTED=0
 fi
 
-saved_argv="$@"
+encode_args saved_argv "$@"
 shift $((OPTIND-1))
 post_getopts
 
-[ ${ALL} -eq 1 -a "${PORTTESTING}" -eq 1 ] && PORTTESTING_FATAL=no
+if [ ${ALL} -eq 1 -a "${PORTTESTING}" -eq 1 ]; then
+	PORTTESTING_FATAL=no
+fi
 
 : ${BUILD_PARALLEL_JOBS:=${PARALLEL_JOBS}}
 : ${PREPARE_PARALLEL_JOBS:=$(echo "scale=0; ${PARALLEL_JOBS} * 1.25 / 1" | bc)}
 PARALLEL_JOBS=${PREPARE_PARALLEL_JOBS}
 
-[ -z "${JAILNAME}" ] && \
-    err 1 "Don't know on which jail to run please specify -j"
+if [ -z "${JAILNAME}" ]; then
+	err 1 "Don't know on which jail to run please specify -j"
+fi
 
 maybe_run_queued "${saved_argv}"
 
@@ -230,7 +239,6 @@ MASTERNAME=${JAILNAME}-${PTNAME}${SETNAME:+-${SETNAME}}
 _mastermnt MASTERMNT
 
 export MASTERNAME
-export MASTERMNT
 export POUDRIERE_BUILD_TYPE=bulk
 
 read_packages_from_params "$@"
@@ -244,11 +252,15 @@ jail_start "${JAILNAME}" "${PTNAME}" "${SETNAME}"
 _log_path LOGD
 if [ -d ${LOGD} -a ${CLEAN} -eq 1 ]; then
 	msg "Cleaning up old logs in ${LOGD}"
-	[ ${DRY_RUN} -eq 0 ] && rm -Rf ${LOGD} 2>/dev/null
+	if [ ${DRY_RUN} -eq 0 ]; then
+		rm -Rf ${LOGD} 2>/dev/null
+	fi
 fi
 
 prepare_ports
-show_build_summary
+if [ "${DRY_RUN}" -eq 0 ]; then
+	show_build_summary
+fi
 show_dry_run_summary
 markfs prepkg ${MASTERMNT}
 
@@ -264,20 +276,26 @@ _bget nbskipped stats_skipped
 _bget nbignored stats_ignored
 _bget nbfetched stats_fetched
 
-[ "${NO_RESTRICTED}" != "no" ] && clean_restricted
+if [ "${NO_RESTRICTED}" != "no" ]; then
+	clean_restricted
+fi
 
-[ ${BUILD_REPO} -eq 1 ] && build_repo
+if [ ${BUILD_REPO} -eq 1 ]; then
+	build_repo
+fi
 
 commit_packages
+
+set +e
 
 show_build_results
 
 run_hook bulk done ${nbbuilt} ${nbfailed} ${nbignored} ${nbskipped} ${nbfetched}
 
-[ ${INTERACTIVE_MODE} -gt 0 ] && enter_interactive
+if [ ${INTERACTIVE_MODE} -gt 0 ]; then
+	enter_interactive
+fi
 
 bset status "done:"
-
-set +e
 
 exit $((nbfailed + nbskipped))

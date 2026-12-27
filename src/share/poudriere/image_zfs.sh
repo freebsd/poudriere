@@ -31,9 +31,10 @@ _zfs_writereplicationstream()
 	# $1: snapshot to recursively replicate
 	# $2: Image name to write replication stream to
 	[ $# -eq 2 ] || eargs _zfs_writereplicationstream snapshot_from image_to
-	msg "Creating replication stream"
+	msg_n "Creating replication stream..."
 	zfs send ${ZFS_SEND_FLAGS} "$1" > "${OUTPUTDIR}/$2" ||
 	    err 1 "Failed to save ZFS replication stream"
+	echo " done"
 }
 
 zfs_check()
@@ -45,15 +46,16 @@ zfs_check()
 	zpool list -Ho name ${zroot} >/dev/null 2>&1 && \
 		err 1 "Temporary pool name already exists"
 	case "${IMAGENAME}" in
-	''|*[!A-Za-z0-9]*)
+	''|*[!A-Za-z0-9_.-]*)
 		err 1 "Name can only contain alphanumeric characters"
 		;;
 	esac
 	[ -f "${mnt}/boot/kernel/kernel" ] || \
 	    err 1 "The ${MEDIATYPE} media type requires a jail with a kernel"
 	if [ -n "${ORIGIN_IMAGE}" ]; then
-		[ -z "${SNAPSHOT_NAME}" ] || err 1 \
-			"You must specify the snapshot name (-S) when using -i"
+		if [ -z "${SNAPSHOT_NAME}" ]; then
+			err 1 "You must specify the snapshot name (-S) when using -i"
+		fi
 	fi
 }
 
@@ -63,21 +65,29 @@ zfs_prepare()
 	truncate -s ${IMAGESIZE} ${WRKDIR}/raw.img
 	md=$(/sbin/mdconfig ${WRKDIR}/raw.img)
 
-	msg "Creating temporary ZFS pool"
+	msg_n "Creating temporary ZFS pool..."
+	if [ -n "${ZFS_COMPATIBILITY}" ]; then
+		compatibility_opt="-o compatibility=${ZFS_COMPATIBILITY}"
+	else
+		compatibility_opt=""
+	fi
 	zpool create \
 		-O mountpoint=/${ZFS_POOL_NAME} \
 		-O canmount=noauto \
-		-O checksum=sha512 \
+		-O checksum=on \
 		-O compression=on \
 		-O atime=off \
+		${compatibility_opt} \
 		-t ${zroot} \
 		-R ${WRKDIR}/world ${ZFS_POOL_NAME} /dev/${md} || exit
+	echo " done"
 
 	if [ -n "${ORIGIN_IMAGE}" ]; then
-		msg "Importing previous ZFS Datasets"
+		msg_n "Importing previous ZFS Datasets..."
 		zfs recv -F ${zroot} < "${ORIGIN_IMAGE}"
+		echo " done"
 	else
-		msg "Creating ZFS Datasets"
+		msg_n "Creating ZFS Datasets..."
 		zfs create -o mountpoint=none ${zroot}/${ZFS_BEROOT_NAME}
 		zfs create -o mountpoint=/ ${zroot}/${ZFS_BEROOT_NAME}/${ZFS_BOOTFS_NAME}
 		zfs create -o mountpoint=/tmp -o exec=on -o setuid=off ${zroot}/tmp
@@ -93,6 +103,7 @@ zfs_prepare()
 		zfs create -o atime=on ${zroot}/var/mail
 		zfs create -o setuid=off ${zroot}/var/tmp
 		chmod 1777 ${WRKDIR}/world/tmp ${WRKDIR}/world/var/tmp
+		echo " done"
 	fi
 }
 
@@ -121,8 +132,9 @@ zfs_generate()
 
 	SNAPSPEC="${zroot}@${SNAPSHOT_NAME}"
 
-	msg "Creating snapshot(s) for image generation"
+	msg_n "Creating snapshot(s) for image generation..."
 	zfs snapshot -r "$SNAPSPEC"
+	echo " done"
 
 	## If we are creating a send stream, we need to do it before we export
 	## the pool. Call the function to export the replication stream(s) here.
@@ -169,16 +181,20 @@ zfs_generate()
 		fi
 		if [ "${arch}" == "amd64" ] || [ "${arch}" == "i386" ]; then
 			pmbr="-b ${mnt}/boot/pmbr"
-			gptboot="-p freebsd-boot::512k=${mnt}/boot/gptzfsboot"
+			gptbootfilename=$(mktemp /tmp/gptzfsboot.XXXXXX)
+			cp "$mnt"/boot/gptzfsboot "$gptbootfilename"
+			truncate -s 512k "$gptbootfilename"
+			gptboot="-p freebsd-boot:=${gptbootfilename}"
 		fi
 		mkimg -s gpt ${pmbr} \
-			  -p efi:=${espfilename} \
+			  -p efi/efiboot0:=${espfilename} \
 			  ${gptboot} \
 			  ${SWAPFIRST} \
 			  -p freebsd-zfs:=${zfsimage} \
 			  ${SWAPLAST} \
 			  -o "${OUTPUTDIR}/${FINALIMAGE}"
 		rm -rf ${espfilename}
+		rm -f "$gptbootfilename"
 		;;
 	esac
 }

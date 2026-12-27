@@ -3,7 +3,7 @@
 PORTNAME=	foo-dep-FLAVORS-unsorted
 DISTVERSION=	20161010
 PORTREVISION=	0
-FLAVORS=	FLAV DEFAULT IGNORED DEPIGNORED
+FLAVORS=	flav default ignored depignored
 CATEGORIES=	misc
 MASTER_SITES=	#
 DISTFILES=	#
@@ -17,25 +17,32 @@ NO_BUILD=	yes
 NO_ARCH=	yes
 
 DATADIR=	${PREFIX}/share/freebsd
+FILESDIR=	${.CURDIR:H:H}/misc/freebsd-release-manifests/files
+
+OPTIONS_DEFINE=	NESTEDDEP
+NESTEDDEP_DESC= Depend on misc/foo for TRIM_ORPHANED_BUILD_DEPS test
 
 .include <bsd.port.options.mk>
 
-.if empty(FLAVOR)
-FLAVOR=	DEFAULT
+.if ${PORT_OPTIONS:MNESTEDDEP}
+BUILD_DEPENDS+=	foo:misc/foo
 .endif
 
-.if ${FLAVOR} != DEFAULT && !empty(FLAVORS:M${FLAVOR})
-PKGNAMESUFFIX=	-${FLAVOR}
+.if empty(FLAVOR)
+FLAVOR=	default
 .endif
-.if ${FLAVOR} == IGNORED
+
+.if ${FLAVOR} != default && !empty(FLAVORS:M${FLAVOR})
+PKGNAMESUFFIX=	-${FLAVOR:tu}
+.endif
+.if ${FLAVOR} == ignored
 IGNORE=		ignored
-.elif ${FLAVOR} == DEPIGNORED
+.elif ${FLAVOR} == depignored
 IGNORE=		dep ignored
 .endif
 
 do-install:
-	@${MKDIR} ${STAGEDIR}${DATADIR}/MANIFESTS
-	${INSTALL_DATA} ${FILESDIR}/MANIFESTS/* \
-	    ${STAGEDIR}${DATADIR}/MANIFESTS/
+	@${ECHO} "#! /bin/sh" > ${STAGEDIR}${PREFIX}/bin/foo
+	@${CHMOD} +x ${STAGEDIR}${PREFIX}/bin/foo
 
 .include <bsd.port.mk>

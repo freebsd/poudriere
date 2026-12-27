@@ -30,20 +30,13 @@
  * SUCH DAMAGE.
  */
 
-#ifndef lint
-#if 0
-static char sccsid[] = "@(#)error.c	8.2 (Berkeley) 5/4/95";
-#endif
-#endif /* not lint */
-#include <sys/cdefs.h>
-__FBSDID("$FreeBSD$");
-
 /*
  * Errors and exceptions.
  */
 
 #include "shell.h"
 #include "eval.h"
+#include "input.h"
 #include "main.h"
 #include "options.h"
 #include "output.h"
@@ -51,6 +44,7 @@ __FBSDID("$FreeBSD$");
 #include "nodes.h" /* show.h needs nodes.h */
 #include "show.h"
 #include "trap.h"
+#include "var.h"
 #include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -65,6 +59,7 @@ struct jmploc *handler;
 volatile sig_atomic_t exception;
 volatile sig_atomic_t suppressint;
 volatile sig_atomic_t intpending;
+int errlinno;
 
 
 void verrorwithstatus(int, const char *, va_list) __printf0like(2, 0) __dead2;
@@ -129,10 +124,28 @@ onint(void)
 void
 vwarning(const char *msg, va_list ap)
 {
+	const char *funcname, *funcnamestack;
+
+	funcnamestack = lookupvar("FUNCNAMESTACK");
+	if (funcnamestack == NULL)
+		funcname = lookupvar("FUNCNAME");
+	else
+		funcname = funcnamestack;
 	if (commandname)
-		outfmt(out2, "%s: ", commandname);
-	else if (arg0)
-		outfmt(out2, "%s: ", arg0);
+		outfmt(out2, "Error: (%d) %s%s%s%s%d: ", getpid(),
+		    funcnamestack == NULL ? commandname : "",
+		    funcnamestack == NULL ? ":" : "",
+		    funcname != NULL ? funcname : "",
+		    funcname != NULL ? ":" : "",
+		    errlinno);
+	else if (arg0) {
+		outfmt(out2, "Error: (%d) %s%s%s%s%d: ", getpid(),
+		    funcnamestack == NULL ? arg0 : "",
+		    funcnamestack == NULL ? ":" : "",
+		    funcname != NULL ? funcname : "",
+		    funcname != NULL ? ":" : "",
+		    errlinno);
+	}
 	doformat(out2, msg, ap);
 	out2fmt_flush("\n");
 }

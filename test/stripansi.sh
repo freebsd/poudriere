@@ -1,7 +1,6 @@
 set -e
-. common.sh
-. ${SCRIPTPREFIX}/common.sh
-. ${SCRIPTPREFIX}/include/colors.pre.sh
+FORCE_COLORS=1
+. ./common.sh
 set +e
 
 assert_not "" "${COLOR_BLUE}" "colors are not loaded"

@@ -1,6 +1,5 @@
 set -e
-. common.sh
-. ${SCRIPTPREFIX}/include/util.sh
+. ./common.sh
 set +e
 
 encode_args data "1"

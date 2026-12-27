@@ -1,0 +1,11 @@
+# FreeBSD sh, which poudriere runs, is not one of shellcheck's dialects.
+shell=ksh
+# always quote vars
+enable=quote-safe-variables
+# Allow `local`
+disable=SC3043
+# Each file is checked on its own; what it sources is not followed.
+disable=SC1091
+# A test of $# that refuses arguments counts as using them:
+# https://github.com/koalaman/shellcheck/issues/2781
+disable=SC2119,SC2120

@@ -56,7 +56,7 @@ Options:
     -n          -- Dry-run. Show what will be done, but do not build
                    any packages.
     -N          -- Do not build package repository when build is completed
-    -NN         -- Do not commit package repository when build is completed
+    -NN         -- Do not commit/publish package repository when build is completed
     -O overlays -- Specify extra ports trees to overlay
     -p tree     -- Specify the path to the ports tree
     -P          -- Use custom prefix
@@ -64,6 +64,7 @@ Options:
                    packages requiring incremental rebuild. This can result
                    in broken packages if the ones updated do not retain
                    a stable ABI.
+    -T          -- Try to build a BROKEN port (but not broken dependencies)
     -v          -- Be verbose; show more information. Use twice to enable
                    debug output
     -w          -- Save WRKDIR on failed builds
@@ -76,14 +77,14 @@ CONFIGSTR=0
 NOPREFIX=1
 DRY_RUN=0
 SETNAME=""
-SKIP_RECURSIVE_REBUILD=0
 INTERACTIVE_MODE=0
 PTNAME="default"
 BUILD_REPO=1
 OVERLAYS=""
 COMMIT=1
+TRYBROKEN=
 
-while getopts "b:B:o:cniIj:J:kNO:p:PSvwz:" FLAG; do
+while getopts "b:B:o:cniIj:J:kNO:p:PSTvwz:" FLAG; do
 	case "${FLAG}" in
 		b)
 			PACKAGE_FETCH_BRANCH="${OPTARG}"
@@ -128,9 +129,6 @@ while getopts "b:B:o:cniIj:J:kNO:p:PSvwz:" FLAG; do
 			if [ "${NFLAG}" -eq 2 ]; then
 				# Don't commit the packages.  This is effectively
 				# the same as -n but does an actual build.
-				if [ "${ATOMIC_PACKAGE_REPOSITORY}" != "yes" ]; then
-					err ${EX_USAGE} "-NN only makes sense with ATOMIC_PACKAGE_REPOSITORY=yes"
-				fi
 				COMMIT=0
 			fi
 			;;
@@ -150,6 +148,9 @@ while getopts "b:B:o:cniIj:J:kNO:p:PSvwz:" FLAG; do
 		S)
 			SKIP_RECURSIVE_REBUILD=1
 			;;
+		T)
+			TRYBROKEN=yes
+			;;
 		w)
 			SAVE_WRKDIR=1
 			;;
@@ -166,7 +167,7 @@ while getopts "b:B:o:cniIj:J:kNO:p:PSvwz:" FLAG; do
 	esac
 done
 
-saved_argv="$@"
+encode_args saved_argv "$@"
 shift $((OPTIND-1))
 post_getopts
 
@@ -177,9 +178,11 @@ if [ -z ${ORIGINSPEC} ]; then
 	ORIGINSPEC="${1}"
 fi
 
-[ -z "${JAILNAME}" ] && err 1 "Don't know on which jail to run please specify -j"
+if [ -z "${JAILNAME}" ]; then
+	err 1 "Don't know on which jail to run please specify -j"
+fi
 
-maybe_run_queued "$@"
+maybe_run_queued "${saved_argv}"
 
 : ${BUILD_PARALLEL_JOBS:=${PARALLEL_JOBS}}
 : ${PREPARE_PARALLEL_JOBS:=$(echo "scale=0; ${PARALLEL_JOBS} * 1.25 / 1" | bc)}
@@ -188,7 +191,6 @@ PARALLEL_JOBS=${PREPARE_PARALLEL_JOBS}
 MASTERNAME=${JAILNAME}-${PTNAME}${SETNAME:+-${SETNAME}}
 _mastermnt MASTERMNT
 export MASTERNAME
-export MASTERMNT
 export POUDRIERE_BUILD_TYPE=bulk
 
 jail_start "${JAILNAME}" "${PTNAME}" "${SETNAME}"
@@ -196,57 +198,110 @@ jail_start "${JAILNAME}" "${PTNAME}" "${SETNAME}"
 _pget portsdir ${PTNAME} mnt
 fetch_global_port_vars || \
     err 1 "Failed to lookup global ports metadata"
-originspec_decode "${ORIGINSPEC}" ORIGIN FLAVOR
+originspec_decode "${ORIGINSPEC}" ORIGIN FLAVOR SUBPKG
 # Remove excess slashes for mistakes
 ORIGIN="${ORIGIN#/}"
 ORIGIN="${ORIGIN%/}"
-originspec_encode ORIGINSPEC "${ORIGIN}" "${FLAVOR}"
+originspec_encode ORIGINSPEC "${ORIGIN}" "${FLAVOR}" "${SUBPKG}"
+case "${TRYBROKEN:+set}" in
+set)
+	# Avoid the port-to-test being marked IGNORED as it breaks dependency
+	# lookups.
+	shash_set originspec-port_flags "${ORIGINSPEC}" "TRYBROKEN=yes"
+	;;
+esac
 if have_ports_feature FLAVORS; then
-	[ "${FLAVOR}" = "${FLAVOR_DEFAULT}" ] && FLAVOR=
-	[ "${FLAVOR}" = "${FLAVOR_ALL}" ] && \
-	    err 1 "Cannot testport on multiple flavors, use 'bulk -t' instead."
+	case "${FLAVOR}" in
+	"${FLAVOR_ALL}")
+		err 1 "Cannot testport on multiple flavors, use 'bulk -t' instead."
+		;;
+	esac
+	case "${FLAVOR_DEFAULT_ALL}" in
+	"yes")
+		err 1 "FLAVOR_DEFAULT_ALL is set. Cannot testport on multiple flavors, use 'bulk -t' instead."
+		;;
+	esac
 else
-	[ -n "${FLAVOR}" ] && \
-	    err 1 "Trying to build FLAVOR-specific ${ORIGINSPEC} but ports tree has no FLAVORS support."
+	case "${FLAVOR}" in
+	"")
+		err 1 "Trying to build FLAVOR-specific ${ORIGINSPEC} but ports tree has no FLAVORS support."
+		;;
+	esac
 fi
-new_origin=$(grep -v '^#' ${portsdir}/MOVED | awk -vorigin="${ORIGIN}" \
-    -F\| '$1 == origin && $2 != "" {print $2}')
-if [ -n "${new_origin}" ]; then
-	msg "MOVED: ${COLOR_PORT}${ORIGIN}${COLOR_RESET} moved to ${COLOR_PORT}${new_origin}${COLOR_RESET}"
-	# The ORIGIN may have a FLAVOR in it which overrides whatever the
-	# user specified.
-	originspec_decode "${new_origin}" ORIGIN NEW_FLAVOR
-	if [ -n "${NEW_FLAVOR}" ]; then
-		FLAVOR="${NEW_FLAVOR}"
-	fi
-	# Update ORIGINSPEC for the new ORIGIN
-	originspec_encode ORIGINSPEC "${ORIGIN}" "${FLAVOR}"
-fi
+
 _lookup_portdir portdir "${ORIGIN}"
-if [ "${portdir}" = "${PORTSDIR}/${ORIGIN}" ] && [ ! -f "${portsdir}/${ORIGIN}/Makefile" ] || [ -d "${portsdir}/${ORIGIN}/../Mk" ]; then
-	err 1 "Nonexistent origin ${COLOR_PORT}${ORIGIN}${COLOR_RESET}"
-fi
-
-injail /usr/bin/make -C ${portdir} maintainer ECHO_CMD=true || \
-    err 1 "Port is broken"
-
 if [ $CONFIGSTR -eq 1 ]; then
-	command -v dialog4ports >/dev/null 2>&1 || err 1 "You must have ports-mgmt/dialog4ports installed on the host to use -c."
-	__MAKE_CONF=$(mktemp -t poudriere-make.conf)
+	# XXX: This does not handle MOVED
+	command -v portconfig >/dev/null 2>&1 || \
+	    command -v dialog4ports >/dev/null 2>&1 || \
+	    err 1 "You must have ports-mgmt/dialog4ports or ports-mgmt/portconfig installed on the host to use -c."
+	__MAKE_CONF="$(mktemp -t poudriere-make.conf)"
 	setup_makeconf "${__MAKE_CONF}" "${JAILNAME}" "${PTNAME}" "${SETNAME}"
-	PORTSDIR=${portsdir} \
-	    __MAKE_CONF="${__MAKE_CONF}" \
-	    PORT_DBDIR=${MASTERMNT}/var/db/ports \
+	PORTSDIR="${portsdir:?}" \
+	    __MAKE_CONF="${__MAKE_CONF:?}" \
+	    PORT_DBDIR="${MASTERMNT:?}/var/db/ports" \
 	    TERM=${SAVED_TERM} \
-	    make -C "${MASTERMNT}${portdir}" \
-	    ${FLAVOR:+FLAVOR=${FLAVOR}} \
+	    make -C "${MASTERMNT:?}${portdir:?}" \
+	    ${FLAVOR:+"FLAVOR=${FLAVOR}"} \
 	    config
-	rm -f "${__MAKE_CONF}"
+	rm -f "${__MAKE_CONF:?}"
 fi
 
 # deps_fetch_vars lookup for dependencies moved to prepare_ports()
-# This will set LISTPORTS/PKGNAME/FLAVOR/FLAVORS as well.
+LISTPORTS="${ORIGINSPEC:?}"
+testport_post_gather_port_vars() {
+	if check_moved "${ORIGINSPEC}" new_originspec 1; then
+		msg "MOVED: ${COLOR_PORT}${ORIGINSPEC}${COLOR_RESET}" \
+		    "moved to ${COLOR_PORT}${new_originspec}${COLOR_RESET}"
+		case "${new_originspec}" in
+		"EXPIRED "*) ;;
+		"") ;;
+		*)
+			# The ORIGIN may have a FLAVOR in it which overrides
+			# what user specified.
+			originspec_decode "${new_originspec}" \
+			    ORIGIN NEW_FLAVOR NEW_SUBPKG
+			case "${NEW_FLAVOR:+set}" in
+			set) FLAVOR="${NEW_FLAVOR}" ;;
+			esac
+			case "${NEW_SUBPKG:+set}" in
+			set) SUBPKG="${NEW_SUBPKG}" ;;
+			esac
+			# Update ORIGINSPEC for the new ORIGIN
+			originspec_encode ORIGINSPEC \
+			    "${ORIGIN}" "${FLAVOR}" "${SUBPKG}"
+			;;
+		esac
+	fi
+	# Ensure the port exists after handling MOVED.
+	_lookup_portdir portdir "${ORIGIN}"
+	if [ "${portdir:?}" = "${PORTSDIR:?}/${ORIGIN:?}" ] &&
+		[ ! -f "${portsdir:?}/${ORIGIN:?}/Makefile" ]; then
+		err 1 "Nonexistent origin ${COLOR_PORT}${ORIGIN}${COLOR_RESET}"
+	fi
+	get_pkgname_from_originspec "${ORIGINSPEC:?}" PKGNAME ||
+	    err "${EX_SOFTWARE}" "Failed to find PKGNAME for ${ORIGINSPEC}"
+	shash_get pkgname-ignore "${PKGNAME:?}" IGNORE || IGNORE=
+	if have_ports_feature FLAVORS; then
+		shash_get origin-flavors "${ORIGIN:?}" FLAVORS || FLAVORS=
+		case "${FLAVORS:+set}" in
+		set)
+			case "${FLAVOR}" in
+			""|"${FLAVOR_DEFAULT}")
+				FLAVOR="${FLAVORS%% *}"
+				originspec_encode ORIGINSPEC \
+				    "${ORIGIN}" "${FLAVOR}" "${SUBPKG}"
+				;;
+			esac
+			;;
+		esac
+	fi
+}
 prepare_ports
+
+# Unqueue our test port so parallel_build() does not build it.
+echo "${PKGNAME:?}" | pkgqueue_remove_many_pipe build
+
 show_dry_run_summary
 markfs prepkg ${MASTERMNT}
 
@@ -262,96 +317,122 @@ if [ $(bget stats_failed) -gt 0 ] || [ $(bget stats_skipped) -gt 0 ]; then
 	msg_error "Depends failed to build"
 	COLOR_ARROW="${COLOR_FAIL}" \
 	    msg "${COLOR_FAIL}Failed ports: ${COLOR_PORT}${failed}"
-	[ -n "${skipped}" ] && COLOR_ARROW="${COLOR_SKIP}" \
-	    msg "${COLOR_SKIP}Skipped ports: ${COLOR_PORT}${skipped}"
+	if [ -n "${skipped}" ]; then
+		COLOR_ARROW="${COLOR_SKIP}" \
+		    msg "${COLOR_SKIP}Skipped ports: ${COLOR_PORT}${skipped}"
+	fi
 
 	bset_job_status "failed/depends" "${ORIGINSPEC}" "${PKGNAME}"
+	show_build_summary
 	show_log_info
 	set +e
 	exit 1
 fi
 nbbuilt=$(bget stats_built)
 
-[ ${BUILD_REPO} -eq 1 -a ${nbbuilt} -gt 0 ] && build_repo
+if [ ${BUILD_REPO} -eq 1 -a ${nbbuilt} -gt 0 ]; then
+	build_repo
+fi
 
 commit_packages
 
 bset_job_status "testing" "${ORIGINSPEC}" "${PKGNAME}"
 
-LOCALBASE=`injail /usr/bin/make -C ${portdir} -VLOCALBASE`
 [ -n "${LOCALBASE}" ] || err 1 "Port has empty LOCALBASE?"
-: ${PREFIX:=$(injail /usr/bin/make -C ${portdir} -VPREFIX)}
 [ -n "${PREFIX}" ] || err 1 "Port has empty PREFIX?"
 if [ "${USE_PORTLINT}" = "yes" ]; then
-	[ ! -x `command -v portlint` ] &&
+	if [ ! -x `command -v portlint` ]; then
 		err 2 "First install portlint if you want USE_PORTLINT to work as expected"
+	fi
 	msg "Portlint check"
 	(
-		cd ${MASTERMNT}${portdir} &&
-			PORTSDIR="${MASTERMNT}${PORTSDIR}" portlint -C | \
-			tee ${log}/logs/${PKGNAME}.portlint.log
+		if cd "${MASTERMNT:?}${portdir:?}"; then
+			PORTSDIR="${MASTERMNT:?}${PORTSDIR:?}" portlint -C |
+			    tee "${log:?}/logs/${PKGNAME:?}.portlint.log"
+		fi
 	) || :
 fi
-[ ${NOPREFIX} -ne 1 ] && PREFIX="${BUILDROOT:-/prefix}/`echo ${PKGNAME} | tr '[,+]' _`"
-[ "${PREFIX}" != "${LOCALBASE}" ] && PORT_FLAGS="PREFIX=${PREFIX}"
-msg "Building with flags: ${PORT_FLAGS}"
+if [ ${NOPREFIX} -ne 1 ]; then
+	# /prefix-PKGNAME/ will automatically get a @dir entry added for it
+	# but if BUILDROOT is used it requires that there is separate handling
+	# for that in the mtree file or check_leftovers.sh or port.
+	PREFIX="${BUILDROOT:-/prefix}-`echo ${PKGNAME} | tr '[,+]' _`"
+fi
+PORT_FLAGS=
+if [ "${PREFIX}" != "${LOCALBASE}" ]; then
+	PORT_FLAGS="PREFIX=${PREFIX}"
+fi
+case "${PORT_FLAGS:+set}" in
+set)
+	msg "Building with flags: ${PORT_FLAGS}"
+	;;
+esac
 
-if [ -d ${MASTERMNT}${PREFIX} -a "${PREFIX}" != "/usr" ]; then
+if [ -d "${MASTERMNT:?}${PREFIX:?}" -a "${PREFIX:?}" != "/usr" ]; then
 	msg "Removing existing ${PREFIX}"
-	[ "${PREFIX}" != "${LOCALBASE}" ] && rm -rf ${MASTERMNT}${PREFIX}
+	if [ "${PREFIX:?}" != "${LOCALBASE:?}" ]; then
+		rm -Rfx "${MASTERMNT:?}${PREFIX}"
+	fi
 fi
 
 PKGENV="PACKAGES=/tmp/pkgs PKGREPOSITORY=/tmp/pkgs PKGLATESTREPOSITORY=/tmp/pkgs/Latest"
 MAKE_ARGS="${FLAVOR:+ FLAVOR=${FLAVOR}}"
 injail install -d -o ${PORTBUILD_USER} /tmp/pkgs
 PORTTESTING=1
-export TRYBROKEN=yes
+case "${TRYBROKEN:+set}" in
+set)
+	export TRYBROKEN="${TRYBROKEN}"
+	;;
+esac
 export NO_WARNING_PKG_INSTALL_EOL=yes
 # Disable waits unless running in a tty interactively
 if ! [ -t 1 ]; then
 	export WARNING_WAIT=0
 	export DEV_WARNING_WAIT=0
 fi
-sed -i '' '/DISABLE_MAKE_JOBS=poudriere/d' ${MASTERMNT}/etc/make.conf
-_gsub_var_name "${PKGNAME%-*}" PKGNAME_VARNAME
-eval "MAX_FILES=\${MAX_FILES_${PKGNAME_VARNAME}:-${DEFAULT_MAX_FILES}}"
-eval "MAX_MEMORY=\${MAX_MEMORY_${PKGNAME_VARNAME}:-${MAX_MEMORY:-}}"
-if [ -n "${MAX_MEMORY}" -o -n "${MAX_FILES}" ]; then
-	JEXEC_LIMITS=1
-fi
-unset PKGNAME_VARNAME
+sed -i '' '/DISABLE_MAKE_JOBS=poudriere/d' "${MASTERMNT:?}/etc/make.conf"
+setup_jexec_limits "${PKGNAME%-*}"
 log_start "${PKGNAME}" 1
 buildlog_start "${PKGNAME}" "${ORIGINSPEC}"
 ret=0
 
 # Don't show timestamps in msg() which goes to logs, only job_msg()
 # which goes to master
-NO_ELAPSED_IN_MSG=1
 TIME_START_JOB=$(clock -monotonic)
-build_port "${ORIGINSPEC}" "${PKGNAME}" || ret=$?
-unset NO_ELAPSED_IN_MSG
-
+NO_ELAPSED_IN_MSG=1 build_port "${ORIGINSPEC}" "${PKGNAME}" || ret=$?
 now=$(clock -monotonic)
 elapsed=$((now - TIME_START_JOB))
 
 if [ ${ret} -ne 0 ]; then
 	if [ ${ret} -eq 2 ]; then
-		failed_phase=$(awk -f ${AWKPREFIX}/processonelog2.awk \
-			${log}/logs/${PKGNAME}.log \
+		failed_phase=$(awk -f ${AWKPREFIX:?}/processonelog2.awk \
+			"${log:?}/logs/${PKGNAME:?}.log" \
 			2> /dev/null)
 	else
 		failed_status=$(bget status)
 		failed_phase=${failed_status%%:*}
 	fi
 
-	save_wrkdir "${MASTERMNT}" "${ORIGINSPEC}" "${PKGNAME}" \
+	save_wrkdir "${MASTERMNT:?}" "${ORIGINSPEC}" "${PKGNAME}" \
 	    "${failed_phase}" || :
 
-	ln -s ../${PKGNAME}.log ${log}/logs/errors/${PKGNAME}.log
-	errortype=$(/bin/sh ${SCRIPTPREFIX}/processonelog.sh \
-		${log}/logs/errors/${PKGNAME}.log \
-		2> /dev/null)
-	badd ports.failed "${ORIGINSPEC} ${PKGNAME} ${failed_phase} ${errortype} ${elapsed}"
+	ln -s "../${PKGNAME:?}.log" "${log:?}/logs/errors/${PKGNAME:?}.log"
+	bset_job_status "processlog" "${ORIGINSPEC}" "${PKGNAME}"
+	errortype="$(awk -f ${AWKPREFIX:?}/processonelog.awk \
+		"${log:?}/logs/errors/${PKGNAME:?}.log" \
+		2> /dev/null)" || :
+	bset_job_status "${status%%:*}" "${ORIGINSPEC}" "${PKGNAME}"
+	case "${IGNORE:+set}.${failed_phase}" in
+	set.check-sanity)
+		# This is the expected failure from an IGNORE. Don't
+		# modify stats to call it a failure.
+		:
+		;;
+	*)
+		badd ports.failed \
+		    "${ORIGINSPEC} ${PKGNAME} ${failed_phase} ${errortype} ${elapsed}"
+		;;
+	esac
 	update_stats || :
 
 	if [ ${INTERACTIVE_MODE} -eq 0 ]; then
@@ -360,14 +441,16 @@ if [ ${ret} -ne 0 ]; then
 		bset_job_status "failed/${failed_phase}" "${ORIGINSPEC}" \
 		    "${PKGNAME}"
 		msg_error "Build failed in phase: ${COLOR_PHASE}${failed_phase}${COLOR_RESET}"
+		show_build_summary
 		show_log_info
 		set +e
 		exit 1
 	fi
 else
+	ln -s "../${PKGNAME:?}.log" "${log:?}/logs/built/${PKGNAME:?}.log"
 	badd ports.built "${ORIGINSPEC} ${PKGNAME} ${elapsed}"
-	if [ -f ${MASTERMNT}${portdir}/.keep ]; then
-		save_wrkdir "${MASTERMNT}" "${ORIGINSPEC}" "${PKGNAME}" \
+	if [ -f "${MASTERMNT:?}${portdir:?}/.keep" ]; then
+		save_wrkdir "${MASTERMNT:?}" "${ORIGINSPEC}" "${PKGNAME}" \
 		    "noneed" || :
 	fi
 	update_stats || :
@@ -384,9 +467,11 @@ if [ ${INTERACTIVE_MODE} -gt 0 ]; then
 		# Since failure was skipped earlier, fail now after leaving
 		# jail.
 		if [ -n "${failed_phase}" ]; then
+			stop_build "${PKGNAME}" "${ORIGINSPEC}" 1
 			bset_job_status "failed/${failed_phase}" \
 			    "${ORIGINSPEC}" "${PKGNAME}"
 			msg_error "Build failed in phase: ${COLOR_PHASE}${failed_phase}${COLOR_RESET}"
+			show_build_summary
 			show_log_info
 			set +e
 			exit 1
@@ -395,21 +480,26 @@ if [ ${INTERACTIVE_MODE} -gt 0 ]; then
 		exit 0
 	fi
 else
-	if [ -f ${MASTERMNT}/tmp/pkgs/${PKGNAME}.${PKG_EXT} ]; then
+	if [ -f "${MASTERMNT:?}/tmp/pkgs/${PKGNAME:?}.${PKG_EXT}" ]; then
 		msg "Installing from package"
-		ensure_pkg_installed || err 1 "Unable to extract pkg."
-		injail ${PKG_ADD} /tmp/pkgs/${PKGNAME}.${PKG_EXT} || :
+		if ! ensure_pkg_installed; then
+			stop_build "${PKGNAME}" "${ORIGINSPEC}" 1
+			log_stop
+			bset_job_status "crashed" "${ORIGINSPEC}" "${PKGNAME}"
+			err 1 "Unable to extract pkg."
+		fi
+		injail ${PKG_ADD} "/tmp/pkgs/${PKGNAME:?}.${PKG_EXT}" || :
 	fi
 fi
 
 msg "Cleaning up"
-injail /usr/bin/make -C ${portdir} -DNOCLEANDEPENDS clean \
+injail /usr/bin/make -C "${portdir:?}" -DNOCLEANDEPENDS clean \
     ${MAKE_ARGS}
 
 if [ -z "${POUDRIERE_INTERACTIVE_NO_INSTALL-}" ]; then
 	msg "Deinstalling package"
 	ensure_pkg_installed
-	injail ${PKG_DELETE} ${PKGNAME}
+	injail ${PKG_DELETE} "${PKGNAME:?}"
 fi
 
 stop_build "${PKGNAME}" "${ORIGINSPEC}" ${ret}
@@ -419,6 +509,7 @@ bset_job_status "stopped" "${ORIGINSPEC}" "${PKGNAME}"
 
 bset status "done:"
 
+show_build_summary
 show_log_info
 
 set +e

@@ -28,7 +28,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd June 17, 2022
+.Dd September 24th, 2026
 .Dt POUDRIERE-JAIL 8
 .Os
 .Sh NAME
@@ -38,7 +38,7 @@
 .Nm
 .Fl c
 .Fl j Ar name
-.Op Fl bDx
+.Op Fl bBDx
 .Op Fl a Ar architecture
 .Op Fl f Ar filesystem
 .Op Fl J Ar maxjobs
@@ -131,21 +131,38 @@ to use in the jail
 .Pq for example Cm amd64 .
 The default is the architecture of the host.
 .It Fl b
-Build the source provided with the
+By default,
 .Fl m Cm src= Ns Ar path
-option.
+will only install the source, not build it.
+Use
+.Fl b
+to do a build too.
+.Pp
+Using
+.Fl m Cm git|svn
+will always build.
+.It Fl B
+Build the pkgbase set when creating the jail with
+.Fl c.
+Should only be used with
+.Fl b
+.Fl m Cm src= Ns Ar path ,
+or
+.Fl m Cm git|svn .
 .It Fl C Ar data
 Clean poudriere
 .Ar data
-folders when deleting a jail.
+directories when deleting a jail.
 Only used for
 .Fl d
 option.
 .Pp
+Can be specified multiple times.
+.Pp
 The
 .Pa data
 parameter can be one of the following:
-.Cm all , cache , logs , packages , No or Cm wrkdirs .
+.Cm all , cache , images , logs , packages , No or Cm wrkdirs .
 .It Fl D
 Clone the Git repository with the full history when creating the jail from a
 Git checkout.
@@ -162,8 +179,8 @@ Run
 of
 .Xr make 1
 jobs in parallel for buildworld.
-Defaults to the number of CPUs reported by:
-.Dq Li sysctl hw.ncpu .
+Defaults to the number of CPUs reported by
+.Xr nproc 1 .
 .It Fl j Ar name
 Specify the
 .Ar name
@@ -190,9 +207,6 @@ The default is
 .Pp
 Pre-built distribution options:
 .Bl -tag -width "ftp-archive"
-.It Cm allbsd
-Fetch from
-.Lk http://www.allbsd.org .
 .It Cm ftp
 Fetch from the host specified in the
 .Va FREEBSD_HOST
@@ -223,12 +237,19 @@ It is expected that this directory be installed to with the following:
 It will not be copied at the time of running
 .Dq Li poudriere jail .
 Deleting the jail will attempt to revert any files changed by poudriere.
-.It Cm pkgbase= Ns Ar path
+.It Cm pkgbase Ns Oo = Ns Ar repository_path Oc
 Install from the given pkgbase repository at
-.Ar path .
-.Pp
-Note that building kernel module will not be possible as there is no
-package with the source code.
+.Ar path
+from the given
+.Fl U Ar url .
+If no
+.Ar path
+is specified, defaults to the official FreeBSD pkgbase server, in
+which case
+.Fl U
+must
+.Em not
+be provided.
 .It Cm src= Ns Ar path
 Install from the given directory at
 .Ar path .
@@ -354,6 +375,8 @@ Specifies which url to checkout from when using the
 .Cm git
 or
 .Cm svn
+or
+.Cm pkgbase
 methods.
 .It Fl v Ar version
 Specify the

@@ -29,7 +29,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd April 18, 2023
+.Dd December 12, 2025
 .Dt POUDRIERE-IMAGE 8
 .Os
 .Sh NAME
@@ -75,6 +75,14 @@ be populated by the script.
 .It Fl c Ar overlaydir
 This specifies an extra directory whose contents will be copied directly into
 the final image, starting from the root.
+.It Fl C Ar compatibility
+This specifies the ZFS pool compatibility string to use when creating ZFS pools.
+The compatibility string controls which ZFS features are enabled.
+Only applies to ZFS-based image types.
+.Pp
+See
+.Pa /usr/share/zfs/compatibility.d/
+for available options.
 .It Fl f Ar packagelist
 This specifies a list of packages to be pre-installed in the final image.
 .It Fl h Ar hostname
@@ -117,7 +125,7 @@ This specifies the maximum size of the image that is built.
 This specifies the type of image to create:
 .Bl -tag -width "rawfirmware"
 .It hybridiso
-An ISO 9660 format image that that is also a valid GPT image and can be written
+An ISO 9660 format image that is also a valid GPT image and can be written
 to a USB device for BIOS/legacy and UEFI boot.
 .It iso
 An ISO 9660 format image.
@@ -141,7 +149,7 @@ A raw ZFS disk image.
 .It zfs
 Create a ZFS image in the same style as
 .Xr bsdinstall 8 .
-Supports the following sub-types, defaulting to gpt if not subtype is specified:
+Supports the following sub-types, defaulting to gpt if no subtype is specified:
 .It zfs+gpt
 Creates a complete disk image with a GPT partition table.
 Includes both UEFI and Legacy boot code.
@@ -165,7 +173,7 @@ A NanoBSD style image with a GPT partitions and a UEFI boot loader.
 .It rawfirmware
 A raw disk image.
 .It zsnapshot
-Create a zfs snapshot full and incremental to be used in a jail.
+Create a ZFS snapshot full and incremental to be used in a jail.
 .El
 .It Fl w Ar size
 This specifies the size of the swap partition to be added to the image.

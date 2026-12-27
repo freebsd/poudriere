@@ -28,7 +28,7 @@
 
 usage() {
 	cat <<EOF
-poudriere foreachport [options] [-f file] /patch/to/script [args]
+poudriere foreachport [options] [-f file] /path/to/script [args]
 
 Parameters:
     -a          -- Run on all ports (default)
@@ -65,7 +65,7 @@ while getopts "af:j:J:p:vz:" FLAG; do
 			JAILNAME=${OPTARG}
 			;;
 		J)
-			PREPARE_PARALLEL_JOBS=${OPTARG}
+			PREPARE_PARALLEL_JOBS=${OPTARG#*:}
 			;;
 		f)
 			# If this is a relative path, add in ${PWD} as
@@ -96,7 +96,7 @@ while getopts "af:j:J:p:vz:" FLAG; do
 	esac
 done
 
-saved_argv="$@"
+encode_args saved_argv "$@"
 shift $((OPTIND-1))
 post_getopts
 
@@ -115,7 +115,6 @@ MASTERNAME=${JAILNAME}-${PTNAME}${SETNAME:+-${SETNAME}}
 _mastermnt MASTERMNT
 
 export MASTERNAME
-export MASTERMNT
 
 : ${PREPARE_PARALLEL_JOBS:=$(echo "scale=0; ${PARALLEL_JOBS} * 1.25 / 1" | bc)}
 PARALLEL_JOBS=${PREPARE_PARALLEL_JOBS}
@@ -133,9 +132,13 @@ cat > "${MASTERMNT}/tmp/cmd" <<'EOF'
 #! /bin/sh
 ORIGIN="${1}"
 FLAVOR="${2}"
-shift 2
+SUBPKG="${3}"
+shift 3
 if [ -n "${FLAVOR}" ]; then
 	export FLAVOR
+fi
+if [ -n "${SUBPKG}" ]; then
+	export SUBPKG
 fi
 cd "${PORTSDIR}/${ORIGIN}"
 exec /tmp/script "$@"
@@ -149,17 +152,19 @@ run_hook foreachport start
 exec >&3
 
 export PORTSDIR
-clear_dep_fatal_error
-parallel_start
-for originspec in $(listed_ports show_moved); do
-	originspec_decode "${originspec}" origin flavor
+fetch_global_port_vars
+parallel_start || err 1 "parallel_start"
+ports="$(listed_ports show_moved)" ||
+    err "$?" "Failed to list ports"
+for originspec in ${ports}; do
+	originspec_decode "${originspec}" origin flavor subpkg
 	parallel_run \
 	    prefix_stderr_quick \
 	    "(${COLOR_PORT}${originspec}${COLOR_RESET})${COLOR_WARN}" \
-	    injail "/tmp/cmd" "${origin}" "${flavor}" "$@" || \
-	    set_dep_fatal_error
+	    injail "/tmp/cmd" "${origin}" "${flavor}" "${subpkg}" "$@" || \
+	    set_pipe_fatal_error
 done
-if ! parallel_stop || check_dep_fatal_error; then
+if ! parallel_stop; then
 	err 1 "Fatal errors encountered processing ports"
 fi
 

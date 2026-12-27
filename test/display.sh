@@ -1,26 +1,4 @@
-. common.sh
-. ${SCRIPTPREFIX}/include/util.sh
-. ${SCRIPTPREFIX}/include/hash.sh
-. ${SCRIPTPREFIX}/include/display.sh
-
-_assert_file() {
-	local lineinfo="$1"
-	local expected="$2"
-	local have="$3"
-	local reason="$4"
-	local ret=0
-
-	cmp -s "${have}" "${expected}" || ret=$?
-
-	reason="${reason:+${reason} -}
-HAVE:
-$(cat -vet "${have}")
-EXPECTED:
-$(cat -vet "${expected}")"
-	rm -f "${have}" "${expected}"
-	_assert "${lineinfo}" 0 "${ret}" "${reason}"
-}
-alias assert_file='_assert_file "$0:$LINENO"'
+. ./common.sh
 
 {
 	# Basic test

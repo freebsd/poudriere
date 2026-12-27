@@ -30,9 +30,6 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
- *
- *	@(#)var.h	8.2 (Berkeley) 5/4/95
- * $FreeBSD$
  */
 
 /*
@@ -111,7 +108,11 @@ extern int initial_localeisutf8;
 #endif
 
 #define mpathset()	((vmpath.flags & VUNSET) == 0)
+#ifndef ADDRESS_SANITIZER
 #define disvforkset()	((vdisvfork.flags & VUNSET) == 0)
+#else
+#define disvforkset()	(1)
+#endif
 
 void initvar(void);
 void setvar(const char *, const char *, int);
@@ -130,3 +131,6 @@ void mklocal(char *);
 void poplocalvars(void);
 int unsetvar(const char *);
 int setvarsafe(const char *, const char *, int);
+
+extern long shpid;
+void setmypid(void);

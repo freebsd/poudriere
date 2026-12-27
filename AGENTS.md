@@ -1,0 +1,1 @@
+- Tests can be ran with `make -j$(nproc) check`

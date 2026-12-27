@@ -1,15 +1,10 @@
 set -e
-. common.sh
-. ${SCRIPTPREFIX}/common.sh
-. ${SCRIPTPREFIX}/include/util.sh
-. ${SCRIPTPREFIX}/include/hash.sh
-. ${SCRIPTPREFIX}/include/shared_hash.sh
-. ${SCRIPTPREFIX}/include/cache.sh
+. ./common.sh
 set +e
 
 USE_CACHE_CALL=1
 
-MASTERMNT=$(mktemp -d)
+MASTERMNT=$(mktemp -d) || exit 1
 
 _lookup_key() {
 	[ $# -ge 2 ] || eargs _lookup_key var_return func [args]
@@ -32,6 +27,18 @@ real_func() {
 	shash_set lookupcnt "${lookup_key}" ${lookup}
 
 	echo "$# $@"
+}
+
+nop_func() {
+	msg_warn "in nop_func $# $@"
+	local lookup lookup_key
+
+	_lookup_key lookup_key "nop_func" "$@"
+	shash_get lookupcnt "${lookup_key}" lookup || lookup=0
+	lookup=$((lookup + 1))
+	shash_set lookupcnt "${lookup_key}" ${lookup}
+
+	:
 }
 
 real_func_sv() {
@@ -79,6 +86,9 @@ SHASH_VAR_PATH="${MASTERMNT}"
 
 # Simple test with 1 argument
 {
+	# Asserted lookup on unset value should fail
+	assert_ret "${EX_UNAVAILABLE-69}" catch_err cache_call -a value real_func "1"
+
 	# First lookup, will call into the real function
 	lookup=0
 	value=
@@ -103,6 +113,32 @@ SHASH_VAR_PATH="${MASTERMNT}"
 	get_lookup_cnt lookup real_func "1"
 	assert 0 $? "lookupcnt real_func-1 2"
 	assert 1 ${lookup} "real_func 1 lookup count 2"
+
+	# Asserted lookup on set value should not fail
+	assert_ret 0 catch_err cache_call -a value real_func "1"
+}
+
+# test with nop function
+{
+	# . at end to preserve newlines.
+	# First lookup, will call into the real function
+	lookup=0
+	value=
+	cache_call value nop_func "1"
+	assert 0 $? "nop_func 1 return status"
+	assert "empty" "${value:-empty}"
+	get_lookup_cnt lookup nop_func "1"
+	assert 0 $? "lookupcnt nop_func-1"
+	assert 1 ${lookup} "nop_func 1 lookup count"
+
+	# Second lookup, should not call into the function
+	value=
+	cache_call value nop_func "1"
+	assert 0 $? "nop_func 1 return status 2"
+	assert "empty" "${value:-empty}"
+	get_lookup_cnt lookup nop_func "1"
+	assert 0 $? "lookupcnt nop_func-1 2"
+	assert 1 ${lookup} "nop_func 1 lookup count 2"
 }
 
 # More complex argument test
@@ -186,6 +222,9 @@ SHASH_VAR_PATH="${MASTERMNT}"
 
 # Test a lookup with a function with uses setvar rather than stdout for results.
 {
+	# Asserted lookup on unset value should fail
+	assert_ret "${EX_UNAVAILABLE-69}" catch_err cache_call_sv -a value real_func_sv sv_value "1"
+
 	# First lookup, will call into the real function
 	lookup=0
 	value=
@@ -210,6 +249,10 @@ SHASH_VAR_PATH="${MASTERMNT}"
 	get_lookup_cnt lookup real_func_sv "1"
 	assert 0 $? "lookupcnt real_func_sv-1 2"
 	assert 1 ${lookup} "real_func_sv 1 lookup count 2"
+
+	# Asserted lookup on set value should not fail
+	assert_ret 0 catch_err cache_call_sv -a value real_func_sv sv_value "1"
+
 }
 
 # Test a lookup with a function with uses setvar rather than stdout for results,
@@ -241,6 +284,17 @@ SHASH_VAR_PATH="${MASTERMNT}"
 	assert 1 ${lookup} "real_func_sv_2 1 lookup count 2"
 }
 
+# Test cache_call_sv -K
+{
+	assert_true cache_call_sv -K "keysv" value real_func_sv_2 "1" sv_value
+	assert "1 1" "${value}"
+	assert_true cache_set -K "keysv" "test" real_func_sv_2 "1" sv_value
+	assert_true cache_call_sv -K "keysv" value real_func_sv_2 "1" sv_value
+	assert "test" "${value}"
+	assert_true cache_call_sv value real_func_sv_2 "1" sv_value
+	assert "1 1" "${value}"
+}
+
 # Invalidation test
 {
 	# First lookup, will call into the real function
@@ -268,6 +322,46 @@ SHASH_VAR_PATH="${MASTERMNT}"
 	get_lookup_cnt lookup real_func "1"
 	assert 0 $? "lookupcnt real_func-1 - invalidated"
 	assert 2 ${lookup} "real_func 1 lookup count - invalidated"
+}
+
+# Invalidation test when using -K
+{
+	# First lookup, will call into the real function
+	lookup=0
+	value=
+	cache_call -K "key2" value real_func "2"
+	assert 0 $? "real_func 1 return status"
+	argcnt=${value%% *}
+	value="${value#[0-9] }"
+	assert 1 "${argcnt}" "real_func 2 argcnt"
+	assert "2" "${value}" "real_func 2 value"
+	get_lookup_cnt lookup real_func "2"
+	assert 0 $? "lookupcnt real_func-2"
+	assert 1 ${lookup} "real_func 2 lookup count"
+
+	# now invalidate the cache and ensure it is looked up again.
+	cache_invalidate -K "key2" real_func "2"
+
+	cache_call -K "key2" value real_func "2"
+	assert 0 $? "real_func 2 return status - invalidated"
+	argcnt=${value%% *}
+	value="${value#[0-9] }"
+	assert 1 "${argcnt}" "real_func 2 argcnt - invalidated"
+	assert "2" "${value}" "real_func 2 value - invalidated"
+	get_lookup_cnt lookup real_func "2"
+	assert 0 $? "lookupcnt real_func-2 - invalidated"
+	assert 2 ${lookup} "real_func 2 lookup count - invalidated"
+}
+
+# Check that cache_set -K works as expected
+{
+	assert_true cache_call -K "keyX" value real_func "2"
+	assert "1 2" "${value}" "real_func 2 value"
+	assert_true cache_set -K "keyX" "test" real_func "2"
+	assert_true cache_call -K "keyX" value real_func "2"
+	assert "test" "${value}" "real_func 2 value"
+	assert_true cache_call value real_func "2"
+	assert "1 2" "${value}" "real_func 2 value"
 }
 
 # Forced cached set test
@@ -302,5 +396,19 @@ SHASH_VAR_PATH="${MASTERMNT}"
 }
 
 
-rm -rf "${MASTERMNT}"
+# With caching off, cache_call_sv saves nothing for a later lookup.
+{
+	value=
+	USE_CACHE_CALL=0 cache_call_sv value real_func_sv sv_value "2"
+	assert 0 $? "real_func_sv 2 return status - caching off"
+	value=
+	cache_call_sv value real_func_sv sv_value "2"
+	assert 0 $? "real_func_sv 2 return status - caching on"
+	get_lookup_cnt lookup real_func_sv "2"
+	assert 0 $? "lookupcnt real_func_sv-2"
+	assert 2 "${lookup:?}" "real_func_sv 2 lookup count - nothing cached"
+}
+
+
+rm -rf "${MASTERMNT:?}"
 exit 0

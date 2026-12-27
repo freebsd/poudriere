@@ -25,6 +25,7 @@ until [ "${n}" -eq "${max}" ]; do
 
 	# Background waiters
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -45,6 +46,7 @@ until [ "${n}" -eq "${max}" ]; do
 	) &
 	pid_unlock1=$!
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -65,6 +67,7 @@ until [ "${n}" -eq "${max}" ]; do
 	) &
 	pid_unlock2=$!
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -85,6 +88,7 @@ until [ "${n}" -eq "${max}" ]; do
 	) &
 	pid_unlock3=$!
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -115,7 +119,7 @@ until [ "${n}" -eq "${max}" ]; do
 	# Wait for each to finish its wait task
 	sleep 6
 	# Now a child should own the lock but only *1* should own it. Failed
-	# waiters return 75 (EX_TEMPFAIL). Any other non-zero is fatal.
+	# waiters return 124 on timeout. Any other non-zero is fatal.
 	_wait "${pid_unlock1}"
 	status_unlock1=$?
 	_wait "${pid_unlock2}"
@@ -127,7 +131,7 @@ until [ "${n}" -eq "${max}" ]; do
 
 	nowtime=$(clock -monotonic)
 
-	assert $((75 * 3)) $((status_unlock1 + status_unlock2 + status_unlock3 + \
+	assert $((124 * 3)) $((status_unlock1 + status_unlock2 + status_unlock3 + \
 		status_unlock4)) "3 waiters should timeout on lock and 1 should win ${n}"
 	[ -d "${LOCK1}" ]
 	assert 0 $? "Lock dir should exist ${n}"
@@ -164,4 +168,4 @@ until [ "${n}" -eq "${max}" ]; do
 	n=$((n + 1))
 done
 
-rm -rf "${LOCKBASE}"
+rm -rf "${LOCKBASE:?}"

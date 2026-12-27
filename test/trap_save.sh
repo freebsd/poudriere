@@ -1,14 +1,22 @@
 set -e
-. common.sh
-. ${SCRIPTPREFIX}/include/util.sh
+. ./common.sh
 set +e
+
+# The trap listings compared below hold only this test's traps; the
+# harness's go back at the end so cleanup() runs on exit.
+harness_traps="$(trap)"
+trap - INT
+trap - EXIT
+trap - PIPE
+trap - TERM
+trap - HUP
 
 builtin=0
 if [ "$(type trap_push 2>/dev/null)" = "trap_push is a shell builtin" ]; then
 	builtin=1
 fi
 
-assert_traps() {
+_assert_traps() {
 	local expected_file="$1"
 	local extra="$2"
 	local IFS n expectedn
@@ -33,9 +41,10 @@ assert_traps() {
 	done <<-EOF
 	$(trap)
 	EOF
-	assert ${expectedn} ${n} \
+	assert "${expectedn}" "${n}" \
 	    "${extra}: trap count does not match actual"
 }
+alias assert_traps='stack_lineinfo _assert_traps '
 
 # Older /bin/sh (before r275766 and r275346) did not qoute assignments
 # always, so our expected "trap -- 'gotint=1' INT" may come out as
@@ -55,7 +64,6 @@ if [ ${sh_quotes_assignments} -eq 1 ]; then
 else
 	orig_intrap="gotint=1"
 fi
-trap - INT
 
 ORIGINAL=$(mktemp -ut trap_save)
 echo "trap -- ${orig_intrap} INT" > "${ORIGINAL}"
@@ -158,7 +166,7 @@ assert_traps "${CRITICAL}" "critical traps should match"
 # Restore 0 trap and ensure the rest match
 echo "Restore 0 - bad INFO"
 cp "${CRITICAL}" "${EXPECTED_0}"
-trap_pop INFO ""
+expect_error_on_stderr trap_pop INFO ""
 assert_not 0 $? "trap_pop INFO blank"
 trap
 assert_traps "${EXPECTED_0}" "restore 0 traps should match"
@@ -232,10 +240,10 @@ unset dokill
 assert 1 ${gotusr1} "restored USR1 trap should work"
 fi
 
-trap '' EXIT
+assert_true eval "${harness_traps:?}"
 trap '' INT
 trap '' TERM
 
-rm -rf "${ORIGINAL}" "${CRITICAL}" \
-    "${EXPECTED_0}" "${EXPECTED_1}" "${EXPECTED_2}" "${EXPECTED_3}" \
-    "${EXPECTED_4}"
+rm -rf "${ORIGINAL:?}" "${CRITICAL:?}" \
+    "${EXPECTED_0:?}" "${EXPECTED_1:?}" "${EXPECTED_2:?}" "${EXPECTED_3:?}" \
+    "${EXPECTED_4:?}"

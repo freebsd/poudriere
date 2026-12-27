@@ -5,9 +5,7 @@
 SLEEPTIME=5
 
 set -e
-. common.sh
-. ${SCRIPTPREFIX}/common.sh
-. ${SCRIPTPREFIX}/include/util.sh
+. ./common.sh
 set +e
 
 trap 'main_sigint=1' INT
@@ -78,7 +76,7 @@ kill -TERM $$
 assert 0 ${main_sigterm} "TERM should not be trapped in critical section"
 main_siginfo=0
 kill -INFO $$
-assert 1 ${main_siginfo} "INFO should be trapped in critical section"
+assert 0 ${main_siginfo} "INFO should not be trapped in critical section"
 main_siginfo=0
 lock_release TEST2
 critical_end
@@ -96,4 +94,4 @@ assert 0 "$?" "critical_end"
 # The signals should have been delivered on the final lock_release
 assert 1 ${main_sigint} "INT should be delivered on lock_release"
 assert 1 ${main_sigterm} "TERM should be delivered on lock_release"
-assert 0 ${main_siginfo} "INFO should not be delivered on lock_release"
+assert 1 ${main_siginfo} "INFO should be delivered on lock_release"

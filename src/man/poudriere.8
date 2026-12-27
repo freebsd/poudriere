@@ -27,7 +27,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd March 4, 2019
+.Dd November 10, 2026
 .Dt POUDRIERE 8
 .Os
 .Sh NAME
@@ -60,6 +60,15 @@ and
 for more information.
 .It Fl N
 Disable color support.
+.It Fl s Ar var
+Inherit the default for
+.Ar var
+from the environment.
+.It Fl s Ar var=value
+Set the default for
+.Ar var
+to the given
+.Ar value .
 .It Fl v
 This will show more information during the build.
 Specify twice to enable debug output.
@@ -71,6 +80,9 @@ must be a
 .Cm command
 from the following list:
 .Bl -tag -width 5
+.It Cm audit ( Xr poudriere-audit 8 )
+Audit packages using
+.Xr pkg-audit 8 .
 .It Cm bulk ( Xr poudriere-bulk 8 )
 This command makes a ready-to-export package tree, and fills it with
 binary packages built from a given list of ports.
@@ -107,6 +119,9 @@ It is currently
 Using it requires starting
 .Sy poudriered
 via the provided rc script.
+.It Cm repo ( Xr poudriere-repo 8 )
+This command regenerates the package repository with
+.Xr pkg-repo 8 .
 .It Cm status Xr ( poudriere-status 8 )
 This command shows status of current and previous builds
 .It Cm version Xr ( poudriere-version 8 )
@@ -114,7 +129,17 @@ Show version of
 .Nm .
 .El
 .Sh ENVIRONMENT
-.Bl -tag -width "HTTP_PROXY FTP_PROXY"
+The environment is cleared of variables not listed in this section, the
+.Sx ENVIRONMENT
+section of a subcommand, specified with
+.Fl s Ar var
+or
+.Fl s Ar var=value ,
+or listed in
+.Ev POUDRIERE_ENV_INHERIT .
+.Bl -tag -width "POUDRIERE_ENV_INHERIT"
+.It Ev POUDRIERE_ENV_INHERIT
+A list of variable names that will be inherited from the environment.
 .It Ev POUDRIERE_ETC
 If specified, the path to poudriere's config directory.
 Defaults to
@@ -296,8 +321,6 @@ The first (default) FLAVOR for a port is built by specifying the FLAVOR
 .Bl -bullet -compat
 .It
 An invalid FLAVOR for a port will cause an error during dependency calculation.
-.It
-MOVED entries do not support a source FLAVOR, only a target one.
 .El
 .Sh CUSTOMIZATION
 For bulk building, you can customize binary packages produced by
@@ -342,6 +365,23 @@ to
 .Ss Blacklist ports
 You can also specify a blacklist which will disallow the lists port origins
 from building on the matched jail.
+.Pp
+FLAVOR handling is different than described in the
+.Sx FLAVORS
+section.
+.Bl -tag -width "devel/foo@bar" -compact
+.It Cm devel/foo
+Blacklist every FLAVOR.
+.It Cm devel/foo@all
+Blacklist every FLAVOR.
+.It Cm devel/foo@-
+Blacklist only the default FLAVOR.
+.It Cm devel/foo@bar
+Blacklist only the
+.Sy bar
+FLAVOR.
+.El
+.Pp
 Any of the following are allowed and will all be used in the order shown:
 .Pp
 .Dl Pa /usr/local/etc/poudriere.d/blacklist
@@ -360,6 +400,7 @@ You can also specify an optional poudriere.conf that is pulled in
 depending on the build.
 Any of the following are allowed and will all be used in the order shown:
 .Pp
+.Dl Pa /usr/local/etc/poudriere.conf
 .Dl Pa /usr/local/etc/poudriere.d/poudriere.conf
 .Dl Pa /usr/local/etc/poudriere.d/<setname>-poudriere.conf
 .Dl Pa /usr/local/etc/poudriere.d/<tree>-poudriere.conf
@@ -368,6 +409,12 @@ Any of the following are allowed and will all be used in the order shown:
 .Dl Pa /usr/local/etc/poudriere.d/<jailname>-<tree>-poudriere.conf
 .Dl Pa /usr/local/etc/poudriere.d/<jailname>-<setname>-poudriere.conf
 .Dl Pa /usr/local/etc/poudriere.d/<jailname>-<tree>-<setname>-poudriere.conf
+.Pp
+Running
+.Nm
+with flag
+.Fl v
+will show which files are included.
 .Ss Create optional make.conf
 You can also specify a global make.conf which will be used for all the
 jails.
@@ -412,6 +459,7 @@ For specific hook documentation see:
 .Lk https://github.com/freebsd/poudriere/wiki/hooks
 .Sh SEE ALSO
 .Xr jail 8 ,
+.Xr poudriere-audit 8 ,
 .Xr poudriere-bulk 8 ,
 .Xr poudriere-distclean 8 ,
 .Xr poudriere-image 8 ,
@@ -421,6 +469,7 @@ For specific hook documentation see:
 .Xr poudriere-pkgclean 8 ,
 .Xr poudriere-ports 8 ,
 .Xr poudriere-queue 8 ,
+.Xr poudriere-repo 8 ,
 .Xr poudriere-status 8 ,
 .Xr poudriere-testport 8 ,
 .Xr poudriere-version 8

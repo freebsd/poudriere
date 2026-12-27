@@ -30,17 +30,10 @@
  * SUCH DAMAGE.
  */
 
-#ifndef lint
-#if 0
-static char sccsid[] = "@(#)eval.c	8.9 (Berkeley) 6/8/95";
-#endif
-#endif /* not lint */
-#include <sys/cdefs.h>
-__FBSDID("$FreeBSD$");
-
 #include <assert.h>
 #include <paths.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/resource.h>
@@ -187,13 +180,14 @@ evalstring(const char *s, int flags)
  * Evaluate a parse tree.  The value is left in the global variable
  * exitstatus.
  */
-
+extern int rootshell;
 void
 evaltree(union node *n, int flags)
 {
 	int do_etest;
 	union node *next;
 	struct stackmark smark;
+	const int saveerrlinno = errlinno;
 
 	setstackmark(&smark);
 	do_etest = 0;
@@ -234,6 +228,7 @@ evaltree(union node *n, int flags)
 		case NSUBSHELL:
 			evalsubshell(n, flags);
 			do_etest = !(flags & EV_TESTED);
+			errlinno = n->nredir.linno;
 			break;
 		case NBACKGND:
 			evalsubshell(n, flags);
@@ -285,10 +280,12 @@ evaltree(union node *n, int flags)
 		case NPIPE:
 			evalpipe(n);
 			do_etest = !(flags & EV_TESTED);
+			errlinno = n->npipe.linno;
 			break;
 		case NCMD:
 			evalcommand(n, flags, (struct backcmd *)NULL);
 			do_etest = !(flags & EV_TESTED);
+			errlinno = n->ncmd.linno;
 			break;
 		default:
 			out1fmt("Node type = %d\n", n->type);
@@ -303,10 +300,15 @@ out:
 	popstackmark(&smark);
 	if (pendingsig)
 		dotrap();
-	if (eflag && exitstatus != 0 && do_etest)
+	if (eflag && exitstatus != 0 && do_etest) {
+		if (rootshell) {
+			warning("set -e error: status = %d", exitstatus);
+		}
 		exitshell(exitstatus);
+	}
 	if (flags & EV_EXIT)
 		exraise(EXEXIT);
+	errlinno = saveerrlinno;
 }
 
 
@@ -754,8 +756,121 @@ isdeclarationcmd(struct narg *arg)
 		(have_command || !isfunc("local"))));
 }
 
+void
+xtracestr(const char *fmt, ...)
+{
+	if (xflag == 0)
+		return;
+
+	const char *ps4;
+	va_list ap;
+
+	ps4 = expandstr(ps4val());
+	out2str(ps4 != NULL ? ps4 : ps4val());
+	va_start(ap, fmt);
+	doformat(out2, fmt, ap);
+	va_end(ap);
+	out2c('\n');
+	flushout(&errout);
+}
+
+void
+xtracestr_start(const char *fmt, ...)
+{
+	if (xflag == 0)
+		return;
+
+	va_list ap;
+	const char *ps4val = ps4val();
+	const char *ps4 = expandstr(ps4val);
+
+	out2str(ps4 != NULL ? ps4 : ps4val);
+	va_start(ap, fmt);
+	doformat(out2, fmt, ap);
+	va_end(ap);
+}
+
+void
+xtracestr_n(const char *fmt, ...)
+{
+	if (xflag == 0)
+		return;
+
+	va_list ap;
+
+	va_start(ap, fmt);
+	doformat(out2, fmt, ap);
+	va_end(ap);
+}
+
+void
+xtracestr_flush(const char *fmt, ...)
+{
+	if (xflag == 0)
+		return;
+
+	va_list ap;
+
+	va_start(ap, fmt);
+	doformat(out2, fmt, ap);
+	va_end(ap);
+	out2c('\n');
+	flushout(&errout);
+}
+
+void
+xtraceredir(union node *cmd)
+{
+	const char *fname;
+	union node *redir;
+	int fd;
+
+	redir = cmd->ncmd.redirect;
+	fd = redir->nfile.fd;
+
+	switch (redir->nfile.type) {
+	case NFROM:
+		fname = redir->nfile.expfname;
+		xtracestr_n(" %d< %s", fd, fname);
+		break;
+	case NFROMTO:
+		fname = redir->nfile.expfname;
+		xtracestr_n(" %d<> %s", fd, fname);
+		break;
+	case NTO:
+		if (Cflag) {
+			fname = redir->nfile.expfname;
+			xtracestr_n(" %d>| %s", fd, fname);
+			break;
+		}
+		/* FALLTHROUGH */
+	case NCLOBBER:
+		fname = redir->nfile.expfname;
+		xtracestr_n(" %d> %s", fd, fname);
+		break;
+	case NAPPEND:
+		fname = redir->nfile.expfname;
+		xtracestr_n(" %d>> %s", fd, fname);
+		break;
+	case NTOFD:
+	case NFROMFD:
+		if (redir->ndup.dupfd >= 0) {	/* if not ">&-" */
+			xtracestr_n(" %d>&%d", fd, redir->ndup.dupfd);
+		} else {
+			xtracestr_n(" %d>&-", fd);
+		}
+		return;
+	case NHERE:
+	case NXHERE:
+		xtracestr_n(" << XXX");
+		break;
+	default:
+		abort();
+	}
+}
+
 static void
-xtracecommand(struct arglist *varlist, int argc, char **argv)
+xtracecommand(union node *cmd, struct arglist *varlist, int argc, char **argv)
 {
 	char sep = 0;
 	const char *text, *p, *ps4;
@@ -783,6 +898,9 @@ xtracecommand(struct arglist *varlist, int argc, char **argv)
 		out2qstr(text);
 		sep = ' ';
 	}
+	if (cmd->ncmd.redirect) {
+		xtraceredir(cmd);
+	}
 	out2c('\n');
 	flushout(&errout);
 }
@@ -800,14 +918,101 @@ safe_builtin(int idx, int argc, char **argv)
 	/* Generated from builtins.def. */
 	if (safe_builtin_always(idx))
 		return (1);
-	if (idx == EXPORTCMD || idx == TRAPCMD || idx == ULIMITCMD ||
-	    idx == UMASKCMD)
+	if (idx == ALIASCMD || idx == EXPORTCMD || idx == TRAPCMD ||
+	    idx == ULIMITCMD || idx == UMASKCMD)
 		return (argc <= 1 || (argc == 2 && argv[1][0] == '-'));
 	if (idx == SETCMD)
 		return (argc <= 1 || (argc == 2 && (argv[1][0] == '-' ||
 		    argv[1][0] == '+') && argv[1][1] == 'o' &&
 		    argv[1][2] == '\0'));
 	return (0);
+}
+
+int in_trap(void);
+static void
+setfuncnamestack(const char *commandname, const union node *cmd,
+    const int linno)
+{
+	const char *funcnamestack, *funcstackset;
+	char *funcstack;
+
+	mklocal("FUNCNAMESTACK");
+	if (funcnest > 1) {
+		funcnamestack = lookupvar("FUNCNAMESTACK");
+		/* It may have been unset purposefully. */
+		if (funcnamestack == NULL) {
+			funcnamestack = lookupvar("FUNCNAME");
+		}
+	} else {
+		funcnamestack = arg0;
+	}
+	INTOFF;
+	if (funcnamestack != NULL) {
+		asprintf(&funcstack, "%s:%d:%s",
+		    funcnamestack,
+		    linno,
+		    commandname);
+		funcstackset = funcstack;
+	} else {
+		/*
+		 * The caller insists on making the child appear to be
+		 * a fresh stack.
+		 */
+		funcstackset = commandname;
+		funcstack = NULL;
+	}
+	/* Avoid SIGPIPE from trap. */
+	if (!in_trap())
+		xtracestr("FUNCNAMESTACK=%s", funcstackset);
+	setvar("FUNCNAMESTACK", funcstackset, 0);
+	free(funcstack);
+	mklocal("FUNCNAME");
+	setvar("FUNCNAME", commandname, 0);
+	INTON;
+}
+
+/*
+ * Perform redirections, then execute a simple command with vfork.
+ * This cannot be used for command substitutions for two reasons:
+ * - Redirections might cause the error message for later redirections or for
+ *   an unknown command to be sent to the pipe (to be substituted), and this
+ *   might cause a deadlock if the message is too long.
+ * - The assignment of the pipe needs to come before instead of after the
+ *   redirections.
+ */
+static bool
+redirected_vforkexecshell(struct job *jp, union node *redir, char **argv,
+    char **envp, const char *path, int idx)
+{
+	struct jmploc jmploc;
+	struct jmploc *savehandler;
+	volatile int in_redirect = 1;
+
+	savehandler = handler;
+	if (setjmp(jmploc.loc)) {
+		int e;
+
+		handler = savehandler;
+		e = exception;
+		popredir();
+		if (e == EXERROR && in_redirect) {
+			FORCEINTON;
+			return false;
+		}
+		longjmp(handler->loc, 1);
+	} else {
+		INTOFF;
+		handler = &jmploc;
+		redirect(redir, REDIR_PUSH);
+		in_redirect = 0;
+		INTON;
+		vforkexecshell(jp, argv, envp, path, idx, NULL);
+	}
+	INTOFF;
+	handler = savehandler;
+	popredir();
+	INTON;
+	return true;
 }
 
 /*
@@ -844,6 +1049,9 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 #ifndef NDEBUG
 	int savesuppressint;
 #endif
+	const int saveerrlinno = errlinno;
+
+	errlinno = cmd->ncmd.linno;
 
 	/* First expand the arguments. */
 	TRACE(("evalcommand(%p, %d) called\n", (void *)cmd, flags));
@@ -877,7 +1085,7 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 
 	/* Print the command if xflag is set. */
 	if (xflag)
-		xtracecommand(&varlist, argc, argv);
+		xtracecommand(cmd, &varlist, argc, argv);
 
 	/* Now locate the command. */
 	if (argc == 0) {
@@ -911,7 +1119,7 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 				 * so we just delete the hash before and after
 				 * the command runs. Partly deleting like
 				 * changepatch() does doesn't seem worth the
-				 * bookinging effort, since most such runs add
+				 * booking effort, since most such runs add
 				 * directories in front of the new PATH.
 				 */
 				clearcmdentry();
@@ -996,12 +1204,22 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 				error("Pipe call failed: %s", strerror(errno));
 		}
 		if (cmdentry.cmdtype == CMDNORMAL &&
-		    cmd->ncmd.redirect == NULL &&
+		    (cmd->ncmd.redirect == NULL || (flags & EV_BACKCMD) == 0) &&
 		    varlist.count == 0 &&
 		    (mode == FORK_FG || mode == FORK_NOJOB) &&
-		    !disvforkset() && !iflag && !mflag) {
-			vforkexecshell(jp, argv, environment(), path,
-			    cmdentry.u.index, flags & EV_BACKCMD ? pip : NULL);
+		    !disvforkset() && !iflag && !(rootshell && mflag)) {
+			if (cmd->ncmd.redirect != NULL) {
+				if (redirected_vforkexecshell(jp,
+				    cmd->ncmd.redirect,
+				    argv, environment(), path,
+				    cmdentry.u.index))
+					goto parent;
+				else
+					goto out;
+			} else
+				vforkexecshell(jp, argv, environment(), path,
+				    cmdentry.u.index,
+				    flags & EV_BACKCMD ? pip : NULL);
 			goto parent;
 		}
 		if (forkshell(jp, cmd, mode) != 0)
@@ -1045,11 +1263,14 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 			shellparam = saveparam;
 			funcnest--;
 			handler = savehandler;
+			errlinno = saveerrlinno;
 			longjmp(handler->loc, 1);
 		}
 		handler = &jmploc;
 		funcnest++;
 		redirect(cmd->ncmd.redirect, REDIR_PUSH);
+		setfuncnamestack(argv[0], cmd, cmd->ncmd.linno);
+		assert(is_int_on());
 		INTON;
 		for (i = 0; i < varlist.count; i++)
 			mklocal(varlist.args[i]);
@@ -1107,6 +1328,7 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 		commandname = argv[0];
 		argptr = argv + 1;
 		nextopt_optptr = NULL;		/* initialize nextopt */
+		optind = 1;
 		builtin_flags = flags;
 #ifndef NDEBUG
 		savesuppressint = suppressint;
@@ -1115,7 +1337,9 @@ evalcommand(union node *cmd, int flags, struct backcmd *backcmd)
 		flushall();
 #ifndef NDEBUG
 		if (suppressint > savesuppressint &&
-		    cmdentry.u.index != DOTCMD) {
+		    cmdentry.u.index != DOTCMD &&
+		    cmdentry.u.index != EVALCMD) {
+			assert(savesuppressint == suppressint);
 			error("leaked INTOFF/INTON %d != %ld",
 			    savesuppressint, suppressint);
 		}
@@ -1143,7 +1367,7 @@ cmddone:
 			memout.buf = NULL;
 			memout.nextc = NULL;
 			memout.bufend = NULL;
-			memout.bufsize = 64;
+			memout.bufsize = BUFSIZ;
 		}
 		if (cmdentry.u.index != EXECCMD)
 			popredir();
@@ -1187,6 +1411,7 @@ out:
 		setvar("_", lastarg, 0);
 	if (do_clearcmdentry)
 		clearcmdentry();
+	errlinno = saveerrlinno;
 }
 
 

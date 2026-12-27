@@ -42,6 +42,7 @@ iso_check()
 
 iso_prepare()
 {
+	:
 }
 
 iso_build()
@@ -60,7 +61,7 @@ iso_build()
 	/dev/iso9660/${imageupper} / cd9660 ro 0 0
 	tmpfs /tmp tmpfs rw,mode=1777 0 0
 	EOF
-	do_clone -r ${WRKDIR}/world/boot ${WRKDIR}/out/boot
+	do_clone -r ${WRKDIR:?}/world/boot ${WRKDIR:?}/out/boot
 }
 
 iso_generate()

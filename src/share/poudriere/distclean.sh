@@ -129,6 +129,12 @@ gather_distfiles() {
 	    "${distinfo_file}"
 }
 
+case "${DISTFILES_CACHE}" in
+no)
+	err "${EX_USAGE}" "DISTFILES_CACHE is 'no'. No cache is used."
+	;;
+esac
+
 [ -d ${DISTFILES_CACHE:-/nonexistent} ] ||
     err 1 "The DISTFILES_CACHE directory does not exist (cf. poudriere.conf)"
 
@@ -138,11 +144,8 @@ CLEANUP_HOOK=distfiles_cleanup
 read_packages_from_params "$@"
 
 for PTNAME in ${PTNAMES}; do
-	: ${DEP_FATAL_ERROR_FILE:=dep_fatal_error-$$}
-	clear_dep_fatal_error
-	parallel_start
-
-	export PORTSDIR=$(pget ${PTNAME} mnt)
+	PORTSDIR=$(pget ${PTNAME} mnt)
+	export PORTSDIR
 	[ -d "${PORTSDIR}/ports" ] && PORTSDIR="${PORTSDIR}/ports"
 	[ -z "${PORTSDIR}" ] && err 1 "No such ports tree: ${PTNAME}"
 
@@ -155,17 +158,21 @@ for PTNAME in ${PTNAMES}; do
 		export PACKAGE_BUILDING=yes
 		echo "PACKAGE_BUILDING_FLAVORS=yes"
 	fi >> "${__MAKE_CONF}"
-
-	MASTERMNT= MASTERMNTREL= load_moved
+	unset P_PORTS_FEATURES
+	inhost fetch_global_port_vars
+	inhost load_moved
 	msg "Gathering all expected distfiles for ports tree '${PTNAME}'"
 
-	for originspec in $(listed_ports show_moved); do
+	ports="$(inhost listed_ports show_moved)" ||
+	    err "$?" "Failed to find ports for ${PTNAME}"
+	parallel_start || err 1 "parallel_start"
+	for originspec in ${ports}; do
 		parallel_run \
 		    prefix_stderr_quick \
 		    "(${COLOR_PORT}${originspec}${COLOR_RESET})${COLOR_WARN}" \
 		    gather_distfiles "${originspec}"
 	done
-	if ! parallel_stop || check_dep_fatal_error; then
+	if ! parallel_stop; then
 		err 1 "Fatal errors encountered gathering distfiles metadata"
 	fi
 	rm -f "${__MAKE_CONF}"
@@ -180,7 +187,7 @@ msg "Gathering list of actual distfiles"
 # This is redundant but here for paranoia.
 [ -n "${DISTFILES_CACHE}" ] ||
     err 1 "DISTFILES_CACHE must be set (cf. poudriere.conf)"
-find -x ${DISTFILES_CACHE}/ -type f ! -name '.*' | \
+find -x ${DISTFILES_CACHE:?}/ -type f ! -name '.*' | \
     sort -o "${DISTFILES_LIST}.actual"
 
 comm -1 -3 ${DISTFILES_LIST}.expected ${DISTFILES_LIST}.actual \
@@ -189,12 +196,15 @@ comm -1 -3 ${DISTFILES_LIST}.expected ${DISTFILES_LIST}.actual \
 [ -s "${DISTFILES_LIST}.expected" ] || \
 	err 1 "Something went wrong. All distfiles would have been removed."
 
-ret=0
+distfiles_found_cnt=0
+distfiles_deleted=0
 do_confirm_delete "${DISTFILES_LIST}.unexpected" "stale distfiles" \
-    "${answer}" "${DRY_RUN}" || ret=$?
-if [ ${ret} -eq 2 ]; then
+    "${answer}" "${DRY_RUN}" \
+    distfiles_found_cnt distfiles_deleted ||
+    err "$?" "do_confirm_delete failure"
+if [ "${distfiles_deleted}" -eq 0 ]; then
 	exit 0
 fi
 if [ "${DRY_RUN}" -eq 0 ]; then
-	find -x ${DISTFILES_CACHE}/ -type d -mindepth 1 -empty -delete
+	find -x ${DISTFILES_CACHE:?}/ -type d -mindepth 1 -empty -delete
 fi

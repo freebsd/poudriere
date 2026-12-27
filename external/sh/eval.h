@@ -28,9 +28,6 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
- *
- *	@(#)eval.h	8.2 (Berkeley) 5/4/95
- * $FreeBSD$
  */
 
 extern char *commandname;	/* currently executing command */
@@ -68,3 +65,8 @@ extern int skipcount;
 #define SKIPBREAK	1
 #define SKIPCONT	2
 #define SKIPRETURN	3
+
+void xtracestr(const char * __restrict, ...) __printflike(1, 2);
+void xtracestr_start(const char * __restrict, ...) __printflike(1, 2);
+void xtracestr_n(const char * __restrict, ...) __printflike(1, 2);
+void xtracestr_flush(const char * __restrict, ...) __printflike(1, 2);

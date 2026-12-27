@@ -34,14 +34,6 @@
  * SUCH DAMAGE.
  */
 
-#ifndef lint
-#if 0
-static char sccsid[] = "@(#)expand.c	8.5 (Berkeley) 5/15/95";
-#endif
-#endif /* not lint */
-#include <sys/cdefs.h>
-__FBSDID("$FreeBSD$");
-
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/stat.h>
@@ -461,7 +453,7 @@ expbackq(union node *cmd, int quoted, int flag, struct worddest *dst)
 {
 	struct backcmd in;
 	int i;
-	char buf[128];
+	char buf[BUFSIZ];
 	char *p;
 	char *dest = expdest;
 	char lastc;
@@ -949,6 +941,12 @@ varvalue(const char *name, int quoted, int subtype, int flag,
 	switch (*name) {
 	case '$':
 		num = rootpid;
+		break;
+	case '%':
+		num = shpid;
+		break;
+	case '+':
+		num = funcnest;
 		break;
 	case '?':
 		num = oexitstatus;
@@ -1453,6 +1451,7 @@ casematch(union node *pattern, const char *val)
 	STPUTC('\0', expdest);
 	p = grabstackstr(expdest);
 	result = patmatch(p, val);
+	xtracestr("case %s in %s result=%d", val, p, result);
 	popstackmark(&smark);
 	return result;
 }

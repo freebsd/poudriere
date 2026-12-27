@@ -1,0 +1,31 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Sat, 15 Nov 2025 15:53:31 -0800
+Subject: [PATCH] sh: Fix a double free in a rare scenario with pipes
+
+Taken from FreeBSD:
+commit 75a6c38e4d5c651b7398bf2bea5baa41a0939e92
+Author: Jilles Tjoelker <jilles@FreeBSD.org>
+Date:   Sat Nov 15 17:43:03 2025 +0100
+
+---
+diff --git external/sh/jobs.c external/sh/jobs.c
+index 861625241..0b72118a7 100644
+--- external/sh/jobs.c
++++ external/sh/jobs.c
+@@ -573,6 +573,7 @@ waitcmdloop(struct job *job)
+ 					freejob(job);
+ 				else {
+ 					job->remembered = 0;
++					deljob(job);
+ 					if (job == bgjob)
+ 						bgjob = NULL;
+ 				}
+@@ -599,7 +600,7 @@ waitcmdloop(struct job *job)
+ 					break;
+ 			}
+ 		}
+-	} while (dowait(DOWAIT_BLOCK | DOWAIT_SIG, (struct job *)NULL) != -1);
++	} while (dowait(DOWAIT_BLOCK | DOWAIT_SIG, job) != -1);
+ 
+ 	sig = pendingsig_waitcmd;
+ 	pendingsig_waitcmd = 0;

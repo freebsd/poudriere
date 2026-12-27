@@ -38,7 +38,7 @@
 . ${SCRIPTPREFIX}/image_zsnapshot.sh
 
 usage() {
-	[ $# -gt 0 ] && echo "Missing: $@" >&2
+	[ $# -gt 0 ] && echo "Missing: $*" >&2
 	cat << EOF
 poudriere image [parameters] [options]
 
@@ -58,7 +58,9 @@ Options:
                        the disk image and mount it to \$WRKDIR/world before
                        installing the contents to the image
     -c overlaydir   -- The content of the overlay directory will be copied into
-                       the image
+                       the image. Owners and permissions will be overwritten if
+                       an <overlaydir>.mtree file is found
+    -C compatibility -- ZFS pool compatibility string for ZFS-based image types
     -f packagelist  -- List of packages to install
     -h hostname     -- The image hostname
     -i originimage  -- Origin image name
@@ -80,11 +82,11 @@ EOF
 
 delete_image() {
 	[ ! -f "${excludelist}" ] || rm -f ${excludelist}
-	[ -z "${zroot}" ] || zpool destroy -f ${zroot}
+	[ -z "${zroot}" ] || zpool destroy -f ${zroot:?}
 	[ -z "${md}" ] || /sbin/mdconfig -d -u ${md#md}
-	[ -z "${zfs_zsnapshot}" ] || zfs destroy -r ${zfs_zsnapshot}
+	[ -z "${zfs_zsnapshot}" ] || zfs destroy -r ${zfs_zsnapshot:?}
 
-	TMPFS_ALL=0 destroyfs ${WRKDIR} image || :
+	destroyfs ${WRKDIR:?} image || :
 }
 
 cleanup_image() {
@@ -93,28 +95,31 @@ cleanup_image() {
 }
 
 recursecopylib() {
+	local path libs i
+
 	path=$1
 	case $1 in
 	*/*) ;;
 	lib*)
 		if [ -e "${WRKDIR}/world/lib/$1" ]; then
-			cp ${WRKDIR}/world/lib/$1 ${mroot}/lib
+			cp ${WRKDIR}/world/lib/$1 ${mroot:?}/lib
 			path=lib/$1
 		elif [ -e "${WRKDIR}/world/usr/lib/$1" ]; then
-			cp ${WRKDIR}/world/usr/lib/$1 ${mroot}/usr/lib
+			cp ${WRKDIR}/world/usr/lib/$1 ${mroot:?}/usr/lib
 			path=usr/lib/$1
 		fi
 		;;
 	esac
-	for i in $( (readelf -d ${mroot}/$path 2>/dev/null || :) | awk '$2 == "NEEDED" { gsub(/\[/,"", $NF ); gsub(/\]/,"",$NF) ; print $NF }'); do
+	libs="$( (readelf -d "${mroot:?}/${path}" 2>/dev/null || :) | awk '$2 == "NEEDED" { gsub(/\[/,"", $NF ); gsub(/\]/,"",$NF) ; print $NF }')"
+	for i in ${libs}; do
 		[ -f ${mroot}/lib/$i ] || recursecopylib $i
 	done
 }
 
 mkminiroot() {
-	msg "Making miniroot"
+	msg_n "Making miniroot..."
 	[ -z "${MINIROOT}" ] && err 1 "MINIROOT not defined"
-	mroot=${WRKDIR}/miniroot
+	mroot=${WRKDIR:?}/miniroot
 	dirs="etc dev boot bin usr/bin libexec lib usr/lib sbin"
 	files="bin/kenv"
 	files="${files} bin/ls"
@@ -141,18 +146,20 @@ mkminiroot() {
 	files="${files} usr/bin/sed"
 
 	for d in ${dirs}; do
-		mkdir -p ${mroot}/${d}
+		mkdir -p ${mroot:?}/${d}
 	done
 
 	for f in ${files}; do
-		cp -p ${WRKDIR}/world/${f} ${mroot}/${f}
+		cp -p ${WRKDIR}/world/${f} ${mroot:?}/${f}
 		recursecopylib ${f}
 	done
-	cp -fRPp ${MINIROOT}/ ${mroot}/
+	cp -fRPp ${MINIROOT}/ ${mroot:?}/
 
-	makefs "${OUTPUTDIR}/${IMAGENAME}-miniroot" ${mroot}
-	[ -f "${OUTPUTDIR}/${IMAGENAME}-miniroot.gz" ] && rm "${OUTPUTDIR}/${IMAGENAME}-miniroot.gz"
-	gzip -9 "${OUTPUTDIR}/${IMAGENAME}-miniroot"
+	makefs "${OUTPUTDIR:?}/${IMAGENAME}-miniroot" ${mroot} \
+	    >/dev/null 2>&1
+	[ -f "${OUTPUTDIR:?}/${IMAGENAME}-miniroot.gz" ] && rm "${OUTPUTDIR:?}/${IMAGENAME}-miniroot.gz"
+	gzip -9 "${OUTPUTDIR:?}/${IMAGENAME}-miniroot"
+	echo " done"
 }
 
 get_pkg_abi() {
@@ -178,7 +185,7 @@ get_uefi_bootname() {
 make_esp_file() {
     local file size loader device stagedir fatbits efibootname
 
-    msg "Creating ESP image"
+    msg_n "Creating ESP image..."
     file=$1
     size=$2
     loader=$3
@@ -194,9 +201,9 @@ make_esp_file() {
     fi
 
     stagedir=$(mktemp -d /tmp/stand-test.XXXXXX)
-    mkdir -p "${stagedir}/EFI/BOOT"
+    mkdir -p "${stagedir:?}/EFI/BOOT"
     efibootname=$(get_uefi_bootname)
-    cp "${loader}" "${stagedir}/EFI/BOOT/${efibootname}.efi"
+    cp "${loader}" "${stagedir:?}/EFI/BOOT/${efibootname}.efi"
     makefs -t msdos \
 	-o fat_type=${fatbits} \
 	-o sectors_per_cluster=1 \
@@ -204,21 +211,21 @@ make_esp_file() {
 	-s ${size}m \
 	"${file}" "${stagedir}" \
 	>/dev/null 2>&1
-    rm -rf "${stagedir}"
-    msg "ESP Image created"
+    rm -rf "${stagedir:?}"
+    echo " done"
 }
 
 # Convert @flavor from package list to a unique entry of pkgname, otherwise it
 # spits out origin if no flavor.
 convert_package_list() {
 	local PACKAGELIST="$1"
-	local PKG_DBDIR=$(mktemp -dt poudriere_pkgdb)
-	local REPOS_DIR=$(mktemp -dt poudriere_repo)
-	local ABI_FILE
+	local PKG_DBDIR REPOS_DIR ABI_FILE
 
+	PKG_DBDIR=$(mktemp -dt poudriere_pkgdb)
+	REPOS_DIR=$(mktemp -dt poudriere_repo)
 	# This pkg rquery is always ran in host so we need a host-centric
 	# repo.conf always.
-	cat > "${REPOS_DIR}/repo.conf" <<-EOF
+	cat > "${REPOS_DIR:?}/repo.conf" <<-EOF
 	FreeBSD: { enabled: false }
 	local: { url: file:///${WRKDIR}/world/tmp/packages }
 	EOF
@@ -227,44 +234,52 @@ convert_package_list() {
 	# Always need this from host.
 	export ABI_FILE="${WRKDIR}/world/usr/lib/crt1.o"
 	pkg -o ASSUME_ALWAYS_YES=yes update  >/dev/null || :
-	pkg rquery '%At %o@%Av %n-%v' | \
+	pkg rquery -e '%#A > 0' '%At %o@%Av %n-%v' | \
 	    awk -v pkglist="${PACKAGELIST}" \
 	    -f "${AWKPREFIX}/unique_pkgnames_from_flavored_origins.awk"
-	rm -rf "${PKG_DBDIR}" "${REPOS_DIR}"
+	rm -rf "${PKG_DBDIR:?}" "${REPOS_DIR:?}"
 }
 
 install_world_from_pkgbase()
 {
 	OSVERSION=$(awk -F '"' '/REVISION=/ { print $2 }' ${mnt}/usr/src/sys/conf/newvers.sh | cut -d '.' -f 1)
-	mkdir -p ${WRKDIR}/world/etc/pkg/
+	mkdir -p ${WRKDIR:?}/world/etc/pkg/
 	pkg_abi=$(get_pkg_abi)
-	cat << -EOF > ${WRKDIR}/world/etc/pkg/FreeBSD-base.conf
+	cat << -EOF > ${WRKDIR:?}/world/etc/pkg/FreeBSD-base.conf
 	local: {
                url: file://${POUDRIERE_DATA}/images/${JAILNAME}-repo/FreeBSD:${OSVERSION}:${pkg_abi}/latest,
                enabled: true
 	       }
 -EOF
-	pkg -o ABI_FILE="${mnt}/usr/lib/crt1.o" -o REPOS_DIR=${WRKDIR}/world/etc/pkg/ -o ASSUME_ALWAYS_YES=yes -r ${WRKDIR}/world update ${PKG_QUIET}
-	msg "Installing base packages"
+	pkg -o ABI_FILE="${mnt}/usr/lib/crt1.o" -o REPOS_DIR=${WRKDIR}/world/etc/pkg/ -o ASSUME_ALWAYS_YES=yes -r ${WRKDIR:?}/world update ${PKG_QUIET}
+	if [ -n "${PKG_QUIET}" ]; then
+		msg_n "Installing base packages..."
+	else
+		msg "Installing base packages..."
+	fi
 	while read line; do
-		pkg -o ABI_FILE="${mnt}/usr/lib/crt1.o" -o REPOS_DIR=${WRKDIR}/world/etc/pkg/ -o ASSUME_ALWAYS_YES=yes -r ${WRKDIR}/world install -r local ${PKG_QUIET} -y ${line}
+		pkg -o ABI_FILE="${mnt}/usr/lib/crt1.o" -o REPOS_DIR=${WRKDIR}/world/etc/pkg/ -o ASSUME_ALWAYS_YES=yes -r ${WRKDIR:?}/world install -r local ${PKG_QUIET} -y ${line}
 	done < ${PKGBASELIST}
-	rm ${WRKDIR}/world/etc/pkg/FreeBSD-base.conf
-	msg "Base packages installed"
+	rm ${WRKDIR:?}/world/etc/pkg/FreeBSD-base.conf
+	if [ -n "${PKG_QUIET}" ]; then
+		echo " done"
+	fi
 }
 
 install_world()
 {
     # Use of tar given cpdup has a pretty useless -X option for this case
-	msg "Installing world with tar"
-	tar -C ${mnt} -X ${excludelist} -cf - . | tar -xf - -C ${WRKDIR}/world
-	touch ${WRKDIR}/src.conf
-	[ ! -f ${POUDRIERED}/src.conf ] || cat ${POUDRIERED}/src.conf > ${WRKDIR}/src.conf
-	[ ! -f ${POUDRIERED}/${JAILNAME}-src.conf ] || cat ${POUDRIERED}/${JAILNAME}-src.conf >> ${WRKDIR}/src.conf
-	[ ! -f ${POUDRIERED}/image-${JAILNAME}-src.conf ] || cat ${POUDRIERED}/image-${JAILNAME}-src.conf >> ${WRKDIR}/src.conf
-	[ ! -f ${POUDRIERED}/image-${JAILNAME}-${SETNAME}-src.conf ] || cat ${POUDRIERED}/image-${JAILNAME}-${SETNAME}-src.conf >> ${WRKDIR}/src.conf
-	make -s -C ${mnt}/usr/src DESTDIR=${WRKDIR}/world BATCH_DELETE_OLD_FILES=yes SRCCONF=${WRKDIR}/src.conf delete-old delete-old-libs
-	msg "Installing world done"
+	msg_n "Installing world with tar..."
+	tar -C ${mnt:?} -X ${excludelist} -cf - . | tar -xf - -C ${WRKDIR:?}/world
+	touch ${WRKDIR:?}/src.conf
+	[ ! -f ${POUDRIERED}/src.conf ] || cat ${POUDRIERED}/src.conf > ${WRKDIR:?}/src.conf
+	[ ! -f ${POUDRIERED}/${JAILNAME}-src.conf ] || cat ${POUDRIERED}/${JAILNAME}-src.conf >> ${WRKDIR:?}/src.conf
+	[ ! -f ${POUDRIERED}/image-${JAILNAME}-src.conf ] || cat ${POUDRIERED}/image-${JAILNAME}-src.conf >> ${WRKDIR:?}/src.conf
+	[ ! -f ${POUDRIERED}/image-${JAILNAME}-${SETNAME}-src.conf ] || cat ${POUDRIERED}/image-${JAILNAME}-${SETNAME}-src.conf >> ${WRKDIR:?}/src.conf
+	if [ -f ${mnt:?}/usr/src/Makefile ]; then
+	    make -s -C ${mnt:?}/usr/src DESTDIR=${WRKDIR:?}/world BATCH_DELETE_OLD_FILES=yes SRCCONF=${WRKDIR:?}/src.conf delete-old delete-old-libs
+	fi
+	echo " done"
 }
 
 HOSTNAME=poudriere-image
@@ -274,7 +289,7 @@ PKG_QUIET="-q"
 : ${PRE_BUILD_SCRIPT:=""}
 : ${POST_BUILD_SCRIPT:=""}
 
-while getopts "A:bB:c:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
+while getopts "A:bB:c:C:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
 	case "${FLAG}" in
 		A)
 			[ "${OPTARG#/}" = "${OPTARG}" ] && \
@@ -296,6 +311,9 @@ while getopts "A:bB:c:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
 			    OPTARG="${SAVED_PWD}/${OPTARG}"
 			[ -d "${OPTARG}" ] || err 1 "No such extract directory: ${OPTARG}"
 			EXTRADIR=$(realpath "${OPTARG}")
+			;;
+		C)
+			ZFS_COMPATIBILITY="${OPTARG}"
 			;;
 		f)
 			# If this is a relative path, add in ${PWD} as
@@ -369,6 +387,10 @@ while getopts "A:bB:c:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
 			SWAPSIZE="${OPTARG}"
 			;;
 		X)
+			# If this is a relative path, add in ${PWD} as
+			# a cd / was done.
+			[ "${OPTARG#/}" = "${OPTARG}" ] && \
+			OPTARG="${SAVED_PWD}/${OPTARG}"
 			[ -r "${OPTARG}" ] || err 1 "No such exclude list ${OPTARG}"
 			EXCLUDELIST=$(realpath ${OPTARG})
 			;;
@@ -383,7 +405,7 @@ while getopts "A:bB:c:f:h:i:j:m:n:o:p:P:R:s:S:t:vw:X:z:" FLAG; do
 	esac
 done
 
-saved_argv="$@"
+encode_args saved_argv "$@"
 shift $((OPTIND-1))
 post_getopts
 
@@ -424,15 +446,18 @@ msg "Preparing the image '${IMAGENAME}'"
 md=""
 CLEANUP_HOOK=cleanup_image
 [ -d "${POUDRIERE_DATA}/images" ] || \
-    mkdir "${POUDRIERE_DATA}/images"
+    mkdir "${POUDRIERE_DATA:?}/images"
 WRKDIR=$(mktemp -d ${POUDRIERE_DATA}/images/${IMAGENAME}-XXXX)
+if [ "${TMPFS_IMAGE:-0}" -eq 1 -o "${TMPFS_ALL}" -eq 1 ]; then
+	mnt_tmpfs image "${WRKDIR:?}"
+fi
 _jget mnt ${JAILNAME} mnt || err 1 "Missing mnt metadata for jail"
 excludelist=$(mktemp -t excludelist)
-mkdir -p ${WRKDIR}/world
-mkdir -p ${WRKDIR}/out
-WORLDDIR="${WRKDIR}/world"
-[ -z "${EXCLUDELIST}" ] || cat ${EXCLUDELIST} > ${excludelist}
-cat >> ${excludelist} << EOF
+mkdir -p ${WRKDIR:?}/world
+mkdir -p ${WRKDIR:?}/out
+WORLDDIR="${WRKDIR:?}/world"
+[ -z "${EXCLUDELIST}" ] || cat ${EXCLUDELIST:?} > ${excludelist:?}
+cat >> ${excludelist:?} << EOF
 .poudriere-snap-*
 usr/src
 var/db/freebsd-update
@@ -477,7 +502,7 @@ if [ -n "${IMAGESIZE}" ]; then
 fi
 
 if [ -n "${SWAPSIZE}" ]; then
-	SWAPSIZE_UNIT=$(printf ${SWAPSIZE} | tail -c 1)
+	SWAPSIZE_UNIT=$(printf "%s" "${SWAPSIZE}" | tail -c 1)
 	SWAPSIZE_VALUE=${SWAPSIZE%?}
 	NEW_SWAPSIZE_UNIT=""
 	NEW_SWAPSIZE_SIZE=""
@@ -518,36 +543,47 @@ fi
 # Run the install world function
 ${INSTALLWORLD}
 
-[ ! -d "${EXTRADIR}" ] || cp -fRPp "${EXTRADIR}/" ${WRKDIR}/world/
+[ ! -d "${EXTRADIR}" ] || cp -fRPp "${EXTRADIR:?}/" ${WRKDIR:?}/world/
 if [ -f "${WRKDIR}/world/etc/login.conf.orig" ]; then
-	mv -f "${WRKDIR}/world/etc/login.conf.orig" \
-	    "${WRKDIR}/world/etc/login.conf"
+	mv -f "${WRKDIR:?}/world/etc/login.conf.orig" \
+	    "${WRKDIR:?}/world/etc/login.conf"
 fi
-cap_mkdb ${WRKDIR}/world/etc/login.conf
+cap_mkdb ${WRKDIR:?}/world/etc/login.conf
+pwd_mkdb -d ${WRKDIR:?}/world/etc -p ${WRKDIR:?}/world/etc/master.passwd
+case "${SUBMEDIATYPE}" in
+	gpt|zfs)
+		echo "/dev/gpt/efiboot0	/boot/efi	msdosfs	rw	2	2" >> "${WRKDIR:?}/world/etc/fstab"
+		;;
+esac
 
 # Set hostname
 if [ -n "${HOSTNAME}" ]; then
-	sysrc -q -R "${WRKDIR}/world" hostname="${HOSTNAME}"
+	# `sysrc -R` tries to run a shell inside the chroot(8).
+	# It may fail if the target is on a different architecture than the host.
+	# In this case, set /etc/rc.conf as the destination for the hostname.
+	if [ "${arch}" == "${host_arch}" ]; then
+		sysrc -q -R "${WRKDIR:?}/world" hostname="${HOSTNAME}"
+	else
+		sysrc -q -f "${WRKDIR:?}/world/etc/rc.conf" hostname="${HOSTNAME}"
+	fi
 fi
 
 msg "Installing packages"
 # install packages if any is needed
 if [ -n "${PACKAGELIST}" ]; then
-	mkdir -p ${WRKDIR}/world/tmp/packages
-	${NULLMOUNT} ${POUDRIERE_DATA}/packages/${MASTERNAME} ${WRKDIR}/world/tmp/packages
+	mkdir -p ${WRKDIR:?}/world/tmp/packages
+	${NULLMOUNT} ${POUDRIERE_DATA:?}/packages/${MASTERNAME} ${WRKDIR:?}/world/tmp/packages
 	if [ "${arch}" == "${host_arch}" ]; then
-		cat > "${WRKDIR}/world/tmp/repo.conf" <<-EOF
+		cat > "${WRKDIR:?}/world/tmp/repo.conf" <<-EOF
 		FreeBSD: { enabled: false }
 		local: { url: file:///tmp/packages }
 		EOF
-		mount -t devfs devfs ${WRKDIR}/world/dev
 		convert_package_list "${PACKAGELIST}" | \
 		    xargs chroot "${WRKDIR}/world" env \
 		    REPOS_DIR=/tmp ASSUME_ALWAYS_YES=yes \
 		    pkg install
-		umount ${WRKDIR}/world/dev
 	else
-		cat > "${WRKDIR}/world/tmp/repo.conf" <<-EOF
+		cat > "${WRKDIR:?}/world/tmp/repo.conf" <<-EOF
 		FreeBSD: { enabled: false }
 		local: { url: file:///${WRKDIR}/world/tmp/packages }
 		EOF
@@ -555,15 +591,23 @@ if [ -n "${PACKAGELIST}" ]; then
 			export ASSUME_ALWAYS_YES=yes SYSLOG=no \
 			    REPOS_DIR="${WRKDIR}/world/tmp/" \
 			    ABI_FILE="${WRKDIR}/world/usr/lib/crt1.o"
-			pkg -r "${WRKDIR}/world/" install pkg
+			pkg -r "${WRKDIR:?}/world/" install pkg
 			convert_package_list "${PACKAGELIST}" | \
-			    xargs pkg -r "${WRKDIR}/world/" install
+			    xargs pkg -r "${WRKDIR:?}/world/" install
 		)
 	fi
-	rm -rf ${WRKDIR}/world/var/cache/pkg
-	umount ${WRKDIR}/world/tmp/packages
-	rmdir ${WRKDIR}/world/tmp/packages
-	rm ${WRKDIR}/world/var/db/pkg/repo-* 2>/dev/null || :
+	rm -rf ${WRKDIR:?}/world/var/cache/pkg
+	umount ${WRKDIR:?}/world/tmp/packages
+	rmdir ${WRKDIR:?}/world/tmp/packages
+	rm ${WRKDIR:?}/world/var/db/pkg/repo-* 2>/dev/null || :
+fi
+
+if [ -f "${EXTRADIR}".mtree ]; then
+	# This file could be created with:
+	# mtree -bcjn -F freebsd9 -k uname,gname,mode -p $EXTRADIR > $EXTRADIR.mtree
+	# And must be applyied after installing packages to declare packages’
+	# users and groups
+	chroot "${WRKDIR}/world" mtree -eiU <"${EXTRADIR}".mtree
 fi
 
 if [ -f "${POST_BUILD_SCRIPT}" ]; then

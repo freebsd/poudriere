@@ -25,6 +25,7 @@ until [ "${n}" -eq "${max}" ]; do
 
 	# Background waiters
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -45,6 +46,7 @@ until [ "${n}" -eq "${max}" ]; do
 	) &
 	pid_unlock1=$!
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -65,6 +67,7 @@ until [ "${n}" -eq "${max}" ]; do
 	) &
 	pid_unlock2=$!
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -85,6 +88,7 @@ until [ "${n}" -eq "${max}" ]; do
 	) &
 	pid_unlock3=$!
 	(
+		trap - INT
 		mypid=$(sh -c 'echo $PPID')
 		time=$(clock -monotonic)
 		locked_mkdir 5 "${LOCK1}" "${mypid}"
@@ -117,7 +121,7 @@ until [ "${n}" -eq "${max}" ]; do
 
 	nowtime=$(clock -monotonic)
 
-	assert $((75 * 4)) $((status_unlock1 + status_unlock2 + status_unlock3 + \
+	assert $((124 * 4)) $((status_unlock1 + status_unlock2 + status_unlock3 + \
 		status_unlock4)) "4 waiters should timeout on lock ${n}"
 	[ -d "${LOCK1}" ]
 	assert 0 $? "Lock dir should exist ${n}"
@@ -134,4 +138,4 @@ until [ "${n}" -eq "${max}" ]; do
 	n=$((n + 1))
 done
 
-rm -rf "${LOCKBASE}"
+rm -rf "${LOCKBASE:?}"

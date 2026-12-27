@@ -44,15 +44,14 @@ queue_reader_main() {
 	# to the watchdir. This is done so non-privileged users
 	# do not need write access to the real queue dir
 	umask 0111 # Create rw-rw-rw
-	trap exit TERM
-	trap queue_reader_cleanup EXIT
-	nc -klU ${QUEUE_SOCKET} | while read name command; do
+	setup_traps queue_reader_cleanup
+	nc -klU ${QUEUE_SOCKET} | while mapfile_read_loop_redir name command; do
 		echo "${command}" > ${WATCHDIR}/${name}
 	done
 }
 
 queue_reader_cleanup() {
-	rm -f ${QUEUE_SOCKET}
+	rm -f "${QUEUE_SOCKET}"
 }
 
 
@@ -106,7 +105,7 @@ daemon_cleanup() {
 while :; do
 	next=$(find ${WATCHDIR} -type f -depth 1 -print -quit 2>/dev/null)
 	if [ -z "${next}" ]; then
-		dirwatch ${WATCHDIR}
+		dirwatch -n ${WATCHDIR}
 		if [ $? -ne 0 ]; then
 			err 1 "dirwatch terminated unsuccessfully"
 		fi

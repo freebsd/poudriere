@@ -23,6 +23,27 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+pkg_get_originspec() {
+	[ $# -eq 2 ] || eargs pkg_get_originspec var_return pkg
+	local pgo_originspec_var="$1"
+	local pkg="$2"
+	local origin flavor subpkg
+
+	pkg_get_origin origin "${pkg}" || return
+	if have_ports_feature FLAVORS; then
+		pkg_get_flavor flavor "${pkg}" || return
+	else
+		flavor=
+	fi
+	if have_ports_feature SUBPACKAGES; then
+		pkg_get_subpkg subpkg "${pkg}" || return
+	else
+		subpkg=
+	fi
+	originspec_encode "${pgo_originspec_var}" "${origin}" "${flavor}" \
+	    "${subpkg}"
+}
+
 pkg_get_origin() {
 	[ $# -ge 2 ] || eargs pkg_get_origin var_return pkg [origin]
 	local var_return="$1"
@@ -31,37 +52,112 @@ pkg_get_origin() {
 	local SHASH_VAR_PATH SHASH_VAR_PREFIX=
 
 	get_pkg_cache_dir SHASH_VAR_PATH "${pkg}"
-	if ! shash_get 'pkg' 'origin' _origin ||
-	    [ -z "${_origin}" ]; then
-		if [ -z "${_origin}" ]; then
-			_origin=$(injail ${PKG_BIN} query -F \
-			    "/packages/All/${pkg##*/}" "%o")
+	case "${_origin}" in
+	"")
+		if ! shash_get 'pkg' 'origin' _origin; then
+			_origin=$(injail "${PKG_BIN:?}" query -F \
+			    "/packages/All/${pkg##*/}" "%o") || return
 		fi
+		;& # FALLTHROUGH
+	*)
 		shash_set 'pkg' 'origin' "${_origin}"
+		;;
+	esac
+	case "${var_return}" in
+	"") ;;
+	-) echo "${_origin}" ;;
+	*) setvar "${var_return}" "${_origin}" || return ;;
+	esac
+}
+
+pkg_get_generic_list() {
+	[ $# -eq 4 ] || eargs pkg_get_generic_list name flags mapfile_handle_var pkg
+	local name="$1"
+	local flags="$2"
+	local _pggl_mapfile_var="$3"
+	local _pkg="$4"
+	local SHASH_VAR_PATH SHASH_VAR_PREFIX=
+	local Tflag
+
+	# If outputting the value to stdout then tee it on cache miss,
+	# and shash_read it on cache hit.
+	case "${_pggl_mapfile_var}" in
+	-) Tflag=1 ;;
+	*) unset Tflag ;;
+	esac
+	get_pkg_cache_dir SHASH_VAR_PATH "${_pkg}"
+	if ! shash_exists 'pkg' "${name}"; then
+		local -; set_pipefail
+		local ret
+
+		ret=0
+		injail "${PKG_BIN:?}" query -F "/packages/All/${_pkg##*/}" \
+		    "${flags}" | sort |
+		    shash_write ${Tflag:+-T} 'pkg' "${name}" || ret="$?"
+		if [ "${ret}" -ne 0 ]; then
+			shash_unset 'pkg' "${name}"
+			return "${ret}"
+		fi
+	else
+		case "${_pggl_mapfile_var}" in
+		-) shash_read 'pkg' "${name}" ;;
+		esac
 	fi
-	if [ -n "${var_return}" ]; then
-		setvar "${var_return}" "${_origin}"
-	fi
-	if [ -z "${_origin}" ]; then
-		return 1
-	fi
+	case "${_pggl_mapfile_var}" in
+	"") ;;
+	-) : ;;
+	*)
+		shash_read_mapfile 'pkg' "${name}" "${_pggl_mapfile_var}"
+		;;
+	esac ||
+	    err "${EX_SOFTWARE}" "pkg_get_generic_list: Failed to read cache" \
+	        "just written name='${name}' pkg='${_pkg}'" \
+		"SHASH_VAR_PATH='${SHASH_VAR_PATH}'" \
+		"mapfile_handle_var='${_pggl_mapfile_var}'"
+}
+
+pkg_get_shlib_required_count() {
+	[ $# -ge 2 ] || eargs pkg_get_shlib_required_count var_return pkg [count]
+	local var_return="$1"
+	local pkg="$2"
+	local _count=$3
+	local SHASH_VAR_PATH SHASH_VAR_PREFIX=
+
+	get_pkg_cache_dir SHASH_VAR_PATH "${pkg}"
+	case "${_count}" in
+	"")
+		if ! shash_get 'pkg' 'shlib_required_count' _count; then
+			_count=$(injail "${PKG_BIN:?}" query -F \
+			    "/packages/All/${pkg##*/}" "%#B") || return
+		fi
+		;& # FALLTHROUGH
+	*)
+		shash_set 'pkg' 'shlib_required_count' "${_count}"
+		;;
+	esac
+	case "${var_return}" in
+	"") ;;
+	-) echo "${_count}" ;;
+	*) setvar "${var_return}" "${_count}" || return ;;
+	esac
+}
+
+pkg_get_shlib_requires() {
+	[ $# -eq 2 ] || eargs pkg_get_shlib_requires mapfile_handle_var pkg
+
+	pkg_get_generic_list 'shlib_requires' '%B' "$@"
+}
+
+pkg_get_shlib_provides() {
+	[ $# -eq 2 ] || eargs pkg_get_shlib_provides mapfile_handle_var pkg
+
+	pkg_get_generic_list 'shlib_provides' '%b' "$@"
 }
 
 pkg_get_annotations() {
 	[ $# -eq 2 ] || eargs pkg_get_annotations mapfile_handle_var pkg
-	local mapfile_handle_var="$1"
-	local pkg="$2"
-	local SHASH_VAR_PATH SHASH_VAR_PREFIX=
 
-	get_pkg_cache_dir SHASH_VAR_PATH "${pkg}"
-	if ! shash_exists 'pkg' 'annotations'; then
-		injail ${PKG_BIN} query -F "/packages/All/${pkg##*/}" \
-		    '%At %Av' | sort |
-		    shash_write 'pkg' 'annotations'
-	fi
-	if [ -n "${mapfile_handle_var}" ]; then
-		shash_read_mapfile 'pkg' 'annotations' "${mapfile_handle_var}"
-	fi
+	pkg_get_generic_list 'annotations' '%At %Av' "$@"
 }
 
 pkg_get_annotation() {
@@ -71,19 +167,23 @@ pkg_get_annotation() {
 	local key="$3"
 	local mapfile_handle fkey fvalue value
 
-	pkg_get_annotations mapfile_handle "${pkg}"
+	pkg_get_annotations mapfile_handle "${pkg}" ||
+	    err "${EX_SOFTWARE}" "pkg_get_annotation: Failed to lookup annotations for ${pkg}"
+	value=
 	while mapfile_read "${mapfile_handle}" fkey fvalue; do
 		case "${fkey}" in
-		${key})
+		"${key}")
 			value="${fvalue}"
 			break
 			;;
 		esac
 	done
 	mapfile_close "${mapfile_handle}" || :
-	if [ -n "${pga_var_return}" ]; then
-		setvar "${pga_var_return}" "${value}"
-	fi
+	case "${pga_var_return}" in
+	"") ;;
+	-) echo "${value}" ;;
+	*) setvar "${pga_var_return}" "${value}" || return ;;
+	esac
 }
 
 pkg_get_flavor() {
@@ -94,6 +194,13 @@ pkg_get_flavor() {
 	pkg_get_annotation "${var_return}" "${pkg}" 'flavor'
 }
 
+pkg_get_subpkg() {
+	[ $# -eq 2 ] || eargs pkg_get_subpkg var_return pkg
+	local var_return="$1"
+	local pkg="$2"
+
+	pkg_get_annotation "${var_return}" "${pkg}" 'subpackage'
+}
 pkg_get_arch() {
 	[ $# -ge 2 ] || eargs pkg_get_arch var_return pkg [arch]
 	local var_return="$1"
@@ -102,20 +209,22 @@ pkg_get_arch() {
 	local SHASH_VAR_PATH SHASH_VAR_PREFIX=
 
 	get_pkg_cache_dir SHASH_VAR_PATH "${pkg}"
-	if ! shash_get 'pkg' 'arch' _arch ||
-	    [ -z "${_arch}" ]; then
-		if [ -z "${_arch}" ]; then
-			_arch=$(injail ${PKG_BIN} query -F \
-			    "/packages/All/${pkg##*/}" "%q")
+	case "${_arch}" in
+	"")
+		if ! shash_get 'pkg' 'arch' _arch; then
+			_arch=$(injail "${PKG_BIN:?}" query -F \
+			    "/packages/All/${pkg##*/}" "%q") || return
 		fi
+		;& # FALLTHROUGH
+	*)
 		shash_set 'pkg' 'arch' "${_arch}"
-	fi
-	if [ -n "${var_return}" ]; then
-		setvar "${var_return}" "${_arch}"
-	fi
-	if [ -z "${_arch}" ]; then
-		return 1
-	fi
+		;;
+	esac
+	case "${var_return}" in
+	"") ;;
+	-) echo "${_arch}" ;;
+	*) setvar "${var_return}" "${_arch}" || return ;;
+	esac
 }
 
 pkg_get_dep_origin_pkgnames() {
@@ -128,30 +237,57 @@ pkg_get_dep_origin_pkgnames() {
 	local SHASH_VAR_PATH SHASH_VAR_PREFIX=
 	local fetched_data compiled_dep_origins compiled_dep_pkgnames
 	local origin pkgname
+	local -
 
+	compiled_dep_origins=
+	compiled_dep_pkgnames=
 	get_pkg_cache_dir SHASH_VAR_PATH "${pkg}"
 	if ! shash_get 'pkg' 'deps' fetched_data; then
-		fetched_data=$(injail ${PKG_BIN} query -F \
-			"/packages/All/${pkg##*/}" '%do %dn-%dv' | tr '\n' ' ')
+		fetched_data=$(set_pipefail; \
+		    injail "${PKG_BIN:?}" query -F \
+		    "/packages/All/${pkg##*/}" '%do %dn-%dv' |
+		    tr '\n' ' ') || return
 		shash_set 'pkg' 'deps' "${fetched_data}"
 	fi
-	[ -n "${var_return_origins}" -o -n "${var_return_pkgnames}" ] || \
-	    return 0
+	case "${var_return_origins}${var_return_pkgnames}" in
+	"") return 0 ;;
+	esac
 	# Split the data
+	set -o noglob
+	# shellcheck disable=SC2086
 	set -- ${fetched_data}
+	set +o noglob
 	while [ $# -ne 0 ]; do
 		origin="$1"
 		pkgname="$2"
-		compiled_dep_origins="${compiled_dep_origins:+${compiled_dep_origins} }${origin}"
-		compiled_dep_pkgnames="${compiled_dep_pkgnames:+${compiled_dep_pkgnames} }${pkgname}"
+		case "${var_return_origins:+set}" in
+		set)
+			compiled_dep_origins="${compiled_dep_origins:+${compiled_dep_origins} }${origin}"
+			;;
+		esac
+		case "${var_return_pkgnames:+set}" in
+		set)
+			compiled_dep_pkgnames="${compiled_dep_pkgnames:+${compiled_dep_pkgnames} }${pkgname}"
+			;;
+		esac
 		shift 2
 	done
-	if [ -n "${var_return_origins}" ]; then
-		setvar "${var_return_origins}" "${compiled_dep_origins-}"
-	fi
-	if [ -n "${var_return_pkgnames}" ]; then
-		setvar "${var_return_pkgnames}" "${compiled_dep_pkgnames-}"
-	fi
+	case "${var_return_origins}" in
+	"") ;;
+	-) echo "${compiled_dep_origins-}" ;;
+	*)
+		setvar "${var_return_origins}" "${compiled_dep_origins-}" ||
+		    return
+		;;
+	esac
+	case "${var_return_pkgnames}" in
+	"") ;;
+	-) echo "${compiled_dep_pkgnames-}" ;;
+	*)
+		setvar "${var_return_pkgnames}" "${compiled_dep_pkgnames-}" ||
+		    return
+		;;
+	esac
 }
 
 pkg_get_options() {
@@ -161,23 +297,36 @@ pkg_get_options() {
 	local SHASH_VAR_PATH SHASH_VAR_PREFIX=
 	local _compiled_options
 
+	_compiled_options=
 	get_pkg_cache_dir SHASH_VAR_PATH "${pkg}"
 	if ! shash_get 'pkg' 'options2' _compiled_options; then
+		local pgo_options
+
 		_compiled_options=
+		pgo_options="$({
+			set_pipefail
+			injail "${PKG_BIN:?}" query \
+			    -F "/packages/All/${pkg##*/}" '%Ok %Ov' |
+			    sort
+			})" || return
 		while mapfile_read_loop_redir key value; do
 			case "${value}" in
-				off|false) key="-${key}" ;;
-				on|true) key="+${key}" ;;
+			off|false) key="-${key}" ;;
+			on|true) key="+${key}" ;;
+			# no options
+			*) break ;;
 			esac
 			_compiled_options="${_compiled_options:+${_compiled_options} }${key}"
 		done <<-EOF
-		$(injail ${PKG_BIN} query -F "/packages/All/${pkg##*/}" '%Ok %Ov' | sort)
+		${pgo_options}
 		EOF
 		shash_set 'pkg' 'options2' "${_compiled_options-}"
 	fi
-	if [ -n "${var_return}" ]; then
-		setvar "${var_return}" "${_compiled_options-}"
-	fi
+	case "${var_return}" in
+	"") ;;
+	-) echo "${_compiled_options-}" ;;
+	*) setvar "${var_return}" "${_compiled_options-}" || return ;;
+	esac
 }
 
 pkg_cache_data() {
@@ -187,13 +336,16 @@ pkg_cache_data() {
 	local flavor="$3"
 	local _ignored
 
-	ensure_pkg_installed || return 1
+	ensure_pkg_installed || return 0
 	{
 		pkg_get_options '' "${pkg}"
-		pkg_get_origin '' "${pkg}" "${origin}" || :
-		pkg_get_arch '' "${pkg}" || :
+		pkg_get_origin '' "${pkg}" "${origin}"
+		pkg_get_arch '' "${pkg}"
 		pkg_get_annotations '' "${pkg}"
 		pkg_get_dep_origin_pkgnames '' '' "${pkg}"
+		pkg_get_shlib_required_count '' "${pkg}"
+		pkg_get_shlib_requires '' "${pkg}"
+		pkg_get_shlib_provides '' "${pkg}"
 	} >/dev/null
 }
 
@@ -203,18 +355,19 @@ pkg_cacher_queue() {
 
 	encode_args encoded_data "$@"
 
-	echo "${encoded_data}" > ${MASTER_DATADIR}/pkg_cacher.pipe
+	echo "${encoded_data}" > ${MASTER_DATADIR:?}/pkg_cacher.pipe
 }
 
 pkg_cacher_main() {
 	local pkg work pkgname origin flavor
-	local IFS
+	local IFS -
 
-	mkfifo ${MASTER_DATADIR}/pkg_cacher.pipe
-	exec 6<> ${MASTER_DATADIR}/pkg_cacher.pipe
+	set +e +u
 
-	trap exit TERM
-	trap pkg_cacher_cleanup EXIT
+	setup_traps pkg_cacher_cleanup
+
+	mkfifo ${MASTER_DATADIR:?}/pkg_cacher.pipe
+	exec 6<> ${MASTER_DATADIR:?}/pkg_cacher.pipe
 
 	# Wait for packages to process.
 	while :; do
@@ -231,11 +384,11 @@ pkg_cacher_main() {
 pkg_cacher_cleanup() {
 	local IFS; unset IFS;
 
-	unlink ${MASTER_DATADIR}/pkg_cacher.pipe
+	unlink ${MASTER_DATADIR:?}/pkg_cacher.pipe
 }
 
 get_cache_dir() {
-	setvar "${1}" ${POUDRIERE_DATA}/cache/${MASTERNAME}
+	setvar "${1}" "${POUDRIERE_DATA:?}/cache/${MASTERNAME:?}"
 }
 
 # Return the cache dir for the given pkg
@@ -253,11 +406,15 @@ get_pkg_cache_dir() {
 
 	get_cache_dir cache_dir
 
-	if [ "${use_mtime}" -eq 1 ]; then
-		pkg_mtime=$(stat -f %m "${pkg}")
+	if [ ! -e "${pkg}" ] && [ ! -L "${pkg}" ]; then
+		err "${EX_SOFTWARE}" "get_pkg_cache_dir: ${pkg} does not exist"
 	fi
 
-	pkg_dir="${cache_dir}/${pkg_file}/${pkg_mtime}"
+	if [ "${use_mtime}" -eq 1 ]; then
+		pkg_mtime=$(stat -L -f %m "${pkg}")
+	fi
+
+	pkg_dir="${cache_dir:?}/${pkg_file:?}/${pkg_mtime}"
 
 	if [ "${use_mtime}" -eq 1 ]; then
 		[ -d "${pkg_dir}" ] || mkdir -p "${pkg_dir}"
@@ -273,7 +430,7 @@ clear_pkg_cache() {
 
 	get_pkg_cache_dir pkg_cache_dir "${pkg}" 0
 
-	rm -fr "${pkg_cache_dir}"
+	rm -rf "${pkg_cache_dir}"
 	# XXX: Need shash_unset with glob
 }
 
@@ -299,6 +456,26 @@ delete_stale_pkg_cache() {
 	return 0
 }
 
+# If the user ran pkg-repo in the wrong directory we need to undo that.
+delete_bad_pkg_repo_files() {
+	local ext file
+
+	for ext in "${PKG_EXT:?}" "txz"; do
+		for file in \
+		    meta \
+		    digests \
+		    filesite \
+		    packagesite; do
+			pkg="${PACKAGES:?}/All/${file}.${ext}"
+			if [ ! -f "${pkg}" ]; then
+				continue
+			fi
+			msg "Removing invalid pkg repo file: ${pkg}"
+			unlink "${pkg}"
+		done
+	done
+}
+
 delete_all_pkgs() {
 	[ $# -eq 1 ] || eargs delete_all_pkgs reason
 	local reason="$1"
@@ -314,10 +491,16 @@ delete_pkg() {
 	[ $# -eq 1 ] || eargs delete_pkg pkg
 	local pkg="$1"
 
+	clear_pkg_cache "${pkg}"
+
+	# If ${pkg} is a symlink, delete the target as well
+	if [ -L "${pkg}" ]; then
+		unlink "$(realpath "${pkg}")"
+	fi
+
 	# Delete the package and the depsfile since this package is being deleted,
 	# which will force it to be recreated
 	unlink "${pkg}"
-	clear_pkg_cache "${pkg}"
 }
 
 # Keep in sync with delete_pkg
@@ -332,8 +515,297 @@ delete_pkg_xargs() {
 	# Delete the package and the depsfile since this package is being deleted,
 	# which will force it to be recreated
 	{
+		# If ${pkg} is a symlink, delete the target as well
+		if [ -L "${pkg}" ]; then
+			echo "$(realpath "${pkg}")"
+		fi
 		echo "${pkg}"
 		echo "${pkg_cache_dir}"
 	} >> "${listfile}"
 	# XXX: May need clear_pkg_cache here if shash changes from file.
+}
+
+_pkg_version_expanded() {
+	local -; set -f
+	[ $# -eq 1 ] || eargs pkg_ver_expanded version
+	local ver="$1"
+	local epoch revision ver_sub IFS
+
+	case "${ver}" in
+	*,*)
+		epoch="${ver##*,}"
+		ver="${ver%,*}"
+		;;
+	*)
+		epoch="0"
+		;;
+	esac
+	case "${ver}" in
+	*_*)
+		revision="${ver##*_}"
+		ver="${ver%_*}"
+		;;
+	*)
+		revision="0"
+		;;
+	esac
+	_gsub "${ver}" "[_.]" " " ver_sub
+	set -o noglob
+	# shellcheck disable=SC2086
+	set -- ${ver_sub}
+	set +o noglob
+
+	printf "%02d" "${epoch}"
+	while [ $# -gt 0 ]; do
+		printf "%02d" "$1"
+		shift
+	done
+	printf "%04d" "${revision}"
+	printf "\n"
+}
+
+pkg_version() {
+	if [ $# -ne 3 ] || [ "$1" != "-t" ]; then
+		eargs pkg_version -t version1 version2
+	fi
+	shift
+	local ver1="$1"
+	local ver2="$2"
+	local ver1_expanded ver2_expanded
+
+	case "${ver1}${ver2}" in
+	*[a-zA-Z+]*)
+		local PKG_BIN PKG_VERSION
+
+		if which -s pkg-static; then
+			pkg-static version -t "${ver1}" "${ver2}"
+			return
+		fi
+		msg_warn "pkg_version: Unable to parse without pkg: -t ${ver1} ${ver2}"
+		echo "?"
+		return 1
+		;;
+	esac
+
+	ver1_expanded="$(_pkg_version_expanded "${ver1}")"
+	ver2_expanded="$(_pkg_version_expanded "${ver2}")"
+	if [ "${ver1_expanded}" -gt "${ver2_expanded}" ]; then
+		echo ">"
+	elif [ "${ver1_expanded}" -eq "${ver2_expanded}" ]; then
+		echo "="
+	else
+		echo "<"
+	fi
+}
+
+pkg_note_add() {
+	[ $# -eq 3 ] || eargs pkg_note_add pkgname key value
+	local pkgname="$1"
+	local key="$2"
+	local value="$3"
+	local notes
+
+	hash_set "pkgname-notes-${key}" "${pkgname}"  "${value}"
+	hash_get pkgname-notes "${pkgname}" notes || notes=
+	notes="${notes:+${notes} }${key}"
+	hash_set pkgname-notes "${pkgname}" "${notes}"
+}
+
+pkg_notes_get() {
+	[ $# -eq 2 ] || eargs pkg_notes_get pkgname PKGENV_var
+	local _png_pkgname="$1"
+	local _png_pkgenv_var="$2"
+	local _png_notes _png_key _png_value _png_pkgenv
+
+	hash_remove pkgname-notes "${_png_pkgname}" _png_notes || return 0
+	getvar "${_png_pkgenv_var}" _png_pkgenv || _png_pkgenv=
+	_png_pkgenv="${_png_pkgenv:+${_png_pkgenv} }'PKG_NOTES=${_png_notes}'"
+	for _png_key in ${_png_notes}; do
+		hash_remove "pkgname-notes-${_png_key}" "${_png_pkgname}" \
+		    _png_value || _png_value=
+		_png_pkgenv="${_png_pkgenv} 'PKG_NOTE_${_png_key}=${_png_value}'"
+	done
+	setvar "${_png_pkgenv_var}" "${_png_pkgenv}"
+}
+
+sign_pkg() {
+	[ $# -eq 2 ] || eargs sign_pkg sigtype pkgfile
+	local sigtype="$1"
+	local pkgfile="$2"
+	local repokeytype=$(repo_key_type)
+
+	msg "Signing pkg bootstrap with method: ${sigtype}"
+	case "${sigtype}" in
+	"fingerprint")
+		unlink "${pkgfile}.sig"
+		sha256 -q "${pkgfile}" | ${SIGNING_COMMAND} > "${pkgfile}.sig"
+		;;
+	"pubkey")
+		unlink "${pkgfile}.pubkeysig"
+		case "${repokeytype}" in
+		""|rsa)
+			echo -n $(sha256 -q "${pkgfile}") | \
+				openssl dgst -sha256 -sign "${PKG_REPO_SIGNING_KEY}" \
+				-binary -out "${pkgfile}.pubkeysig"
+			;;
+		*)
+			local repokeypath=$(repo_key_path)
+
+			pkg key --sign -t "${repokeytype}" "${repokeypath}" < "${pkgfile}" \
+			    > "${pkgfile}.pubkeysig"
+			;;
+		esac
+		;;
+	esac
+}
+
+# Extract key type from PKG_REPO_SIGNING_KEY.
+repo_key_type() {
+	local keyspec="${PKG_REPO_SIGNING_KEY}"
+
+	case "${keyspec}" in
+	rsa:*)
+		# Strip an rsa: prefix to avoid new pkg features if we're just using
+		# rsa.
+		;;
+	*:*)
+		echo "${keyspec%%:*}"
+		;;
+	esac
+}
+
+# Extract key path from PKG_REPO_SIGNING_KEY.  It may be prefixed with an
+# optional key type.
+repo_key_path() {
+	local keyspec="${PKG_REPO_SIGNING_KEY}"
+
+	case "${keyspec}" in
+	*:*)
+		# Key is prefixed with a type, but we'll pass the type along to avoid
+		# having to bake knowledge of valid types in multiple projects.
+		echo "${keyspec#*:}"
+		;;
+	*)
+		echo "${keyspec}"
+		;;
+	esac
+}
+
+build_repo() {
+	local origin pkg_repo_list_files hashcmd pkg_meta_mastermnt
+	local pkg_meta PKG_EXT
+
+	msg "Creating pkg repository"
+	if ! PKG_EXT='*' package_dir_exists_and_has_packages; then
+		msg "No packages present"
+		return 0
+	fi
+	if [ ${DRY_RUN} -eq 1 ]; then
+		return 0
+	fi
+	if [ "${PKG_HASH}" != "no" ]; then
+		hashcmd="--hash --symlink"
+		PKG_REPO_FLAGS="${PKG_REPO_FLAGS:+${PKG_REPO_FLAGS} }${hashcmd}"
+	fi
+	bset status "pkgrepo:"
+	ensure_pkg_installed force_extract || \
+	    err 1 "Unable to extract pkg."
+	case "${PKG_REPO_LIST_FILES}" in
+	yes)
+		pkg_repo_list_files="--list-files"
+		;;
+	*)
+		unset pkg_repo_list_files
+		;;
+	esac
+	run_hook pkgrepo sign "${PACKAGES:?}" "${PKG_REPO_SIGNING_KEY}" \
+	    "${PKG_REPO_FROM_HOST:-no}" "${PKG_REPO_META_FILE}"
+	if [ -r "${PKG_REPO_META_FILE:-/nonexistent}" ]; then
+		pkg_meta="-m /tmp/pkgmeta"
+		pkg_meta_mastermnt="-m ${MASTERMNT:?}/tmp/pkgmeta"
+		install -m 0400 "${PKG_REPO_META_FILE}" \
+		    "${MASTERMNT:?}/tmp/pkgmeta"
+	else
+		pkg_meta=
+		pkg_meta_mastermnt=
+	fi
+
+	remount_packages -o rw
+
+	mkdir -p ${MASTERMNT}/tmp/packages
+	if [ -n "${PKG_REPO_SIGNING_KEY}" ]; then
+		local repokeyprefix=$(repo_key_type)
+		local repokeypath=$(repo_key_path)
+		# Avoid a ${type}: prefix for rsa keys.
+		if [ -n "${repokeyprefix}" ]; then
+			repokeyprefix="${repokeyprefix}:"
+		fi
+		msg "Signing repository with key: ${PKG_REPO_SIGNING_KEY}..."
+		install -m 0400 "${repokeypath}" \
+			"${MASTERMNT:?}/tmp/repo.key"
+		injail ${PKG_BIN:?} repo \
+			${PKG_REPO_FLAGS-} \
+			${pkg_repo_list_files:+"${pkg_repo_list_files}"} \
+			-o /tmp/packages \
+			${pkg_meta} \
+			/packages "${repokeyprefix}"/tmp/repo.key ||
+		    err "$?" "Failed to sign pkg repository"
+		unlink "${MASTERMNT:?}/tmp/repo.key"
+	elif [ "${PKG_REPO_FROM_HOST:-no}" = "yes" ]; then
+		case "${SIGNING_COMMAND:+set}" in
+		set)
+			msg "Signing repository with command: ${SIGNING_COMMAND}..."
+			;;
+		esac
+		# Sometimes building repo from host is needed if
+		# using SSH with DNSSEC as older hosts don't support
+		# it.
+		${MASTERMNT:?}${PKG_BIN:?} repo \
+		    ${PKG_REPO_FLAGS-} \
+		    ${pkg_repo_list_files:+"${pkg_repo_list_files}"} \
+		    -o "${MASTERMNT:?}/tmp/packages" ${pkg_meta_mastermnt} \
+		    "${MASTERMNT:?}/packages" \
+		    ${SIGNING_COMMAND:+signing_command: ${SIGNING_COMMAND}} ||
+		    err "$?" "Failed to sign pkg repository"
+	else
+		case "${SIGNING_COMMAND:+set}" in
+		set)
+			msg "Signing repository with command: ${SIGNING_COMMAND}..."
+			;;
+		esac
+		JNETNAME="n" injail ${PKG_BIN:?} repo \
+		    ${PKG_REPO_FLAGS-} \
+		    ${pkg_repo_list_files:+"${pkg_repo_list_files}"} \
+		    -o /tmp/packages ${pkg_meta} /packages \
+		    ${SIGNING_COMMAND:+signing_command: ${SIGNING_COMMAND}} ||
+		    err "$?" "Failed to sign pkg repository"
+	fi
+	cp "${MASTERMNT:?}"/tmp/packages/* "${PACKAGES:?}/"
+
+	# Sign the ports-mgmt/pkg package for bootstrap
+	if [ -e "${PACKAGES:?}/Latest/pkg.${PKG_EXT}" ]; then
+		if [ -n "${SIGNING_COMMAND}" ]; then
+			sign_pkg fingerprint "${PACKAGES:?}/Latest/pkg.${PKG_EXT}"
+		elif [ -n "${PKG_REPO_SIGNING_KEY}" ]; then
+			sign_pkg pubkey "${PACKAGES:?}/Latest/pkg.${PKG_EXT}"
+		fi
+	fi
+
+	# Check for stale pkg-repo files.
+	case "${PKG_EXT}" in
+	txz) ;;
+	*)
+		local file
+
+		for file in "${PACKAGES:?}/"*.txz; do
+			case "${file:?}" in
+			"${PACKAGES:?}/*.txz") break ;;
+			esac
+			msg "Removing obsolete pkg-repo file: ${file:?}"
+			unlink "${file:?}"
+		done
+		;;
+	esac
+
+	remount_packages -o ro
 }

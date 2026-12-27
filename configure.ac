@@ -1,15 +1,31 @@
-AC_INIT([poudriere],[3.1.99],[https://github.com/freebsd/poudriere],[poudriere])
+AC_INIT([poudriere],[3.4.99],[https://github.com/freebsd/poudriere],[poudriere])
 AC_CONFIG_SRCDIR([configure.ac])
 AC_CONFIG_MACRO_DIRS([m4])
 AC_CONFIG_AUX_DIR([build-aux])
-AM_INIT_AUTOMAKE([1.11 foreign -Wall -Wno-portability no-dist-gzip dist-xz])
+AM_INIT_AUTOMAKE([1.11 foreign -Wall -Wno-portability no-dist-gzip dist-xz tar-v7])
 AM_SILENT_RULES([yes])
-AC_CONFIG_HEADER(src/config.h)
+AC_CONFIG_HEADERS([src/config.h])
 
 AM_MAINTAINER_MODE([disable])
-AS_IF([test "$USE_MAINTAINER_MODE" != "no"],
-      [ax_is_release=no],[ax_is_release=yes])
+AX_IS_RELEASE([git-directory])
 AX_CHECK_ENABLE_DEBUG([yes])
+AS_IF([test "$enable_debug" != "no"],
+      [ax_is_release=no],
+      [ax_is_release=yes])
+AS_IF([test "$enable_debug" != "no"],
+      [USE_DEBUG=yes],
+      [USE_DEBUG=no])
+AC_SUBST([USE_DEBUG])
+
+AC_MSG_CHECKING([whether to enable address sanitizer])
+  AC_ARG_ENABLE([address-sanitizer],
+    [AS_HELP_STRING([--]enable[-address-sanitizer],
+      Use address sanitizer)],
+    [USE_ADDRESS_SANITIZER=$enableval],
+    [USE_ADDRESS_SANITIZER=]no)
+  AC_MSG_RESULT([$USE_ADDRESS_SANITIZER])
+  AM_CONDITIONAL([ADDRESS_SANITIZER], [test $USE_ADDRESS_SANITIZER = yes])
+
 
 AC_PROG_CC([cc clang gcc])
 AM_CFLAGS=
@@ -20,7 +36,7 @@ AC_SUBST([AM_CFLAGS])
 
 LT_INIT
 
-AC_CHECK_FUNCS([funlinkat strftime_l strchrnul utimensat])
+AC_CHECK_FUNCS([copy_file_range funlinkat strftime_l strchrnul utimensat])
 
 AC_CHECK_HEADERS_ONCE([sys/types.h])
 AC_CHECK_HEADERS_ONCE([sys/stat.h])
@@ -60,13 +76,13 @@ AC_SUBST([USE_RM])
 AC_CHECK_DECLS([F_DUPFD_CLOEXEC], [ac_have_f_dupfd_cloexec=1],
     [ac_have_f_dupfd_cloexec=0], [[#include <fcntl.h>]])
 
-SH=sh
+BUILD_SH=sh
 if [[ $ac_have_f_dupfd_cloexec -eq 0 ]]; then
   AC_MSG_WARN([Not using bundled /bin/sh. Some runtime behavior may be wrong.])
   AC_MSG_WARN([It is advised to upgrade your base system to a newer release.])
-  SH=
+  BUILD_SH=
 fi
-AC_SUBST([SH])
+AC_SUBST([BUILD_SH])
 
 AC_CONFIG_FILES([Makefile])
 AC_CONFIG_FILES([test/Makefile])

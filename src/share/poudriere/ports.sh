@@ -62,6 +62,7 @@ Options:
                      default is 'default'.
     -q            -- When used with -l, remove the header in the list view.
     -v            -- Show more verbose output.
+    -y            -- Do not prompt for confirmation when deleting a ports tree.
 EOF
 	exit ${EX_USAGE}
 }
@@ -79,7 +80,7 @@ set_command() {
 	COMMAND="$1"
 }
 
-while getopts "B:cDFuU:dklp:qf:nM:m:v" FLAG; do
+while getopts "B:cDFuU:dklp:qf:nM:m:vy" FLAG; do
 	case "${FLAG}" in
 		B)
 			BRANCH="${OPTARG}"
@@ -129,13 +130,16 @@ while getopts "B:cDFuU:dklp:qf:nM:m:v" FLAG; do
 		v)
 			VERBOSE=$((VERBOSE + 1))
 			;;
+		y)
+			YES=1
+			;;
 		*)
 			usage
 		;;
 	esac
 done
 
-saved_argv="$@"
+encode_args saved_argv "$@"
 shift $((OPTIND-1))
 post_getopts
 
@@ -172,12 +176,14 @@ git*) ;;
 	    err 1 "Branch (-B) only supported for SVN and git."
 esac
 
+# CLEANUP_HOOK of 'ports -c': remove what the create put at the mount point
+# with destroyfs_created, and the tree's settings.
+# Runs in: main process, from exit_handler
 cleanup_new_ports() {
 	msg "Error while creating ports tree, cleaning up." >&2
-	if [ "${CREATED_FS}" -eq 1 ] && [ "${METHOD}" != "null" ]; then
-		TMPFS_ALL=0 destroyfs ${PTMNT} ports || :
-	fi
-	rm -rf ${POUDRIERED}/ports/${PTNAME} || :
+	destroyfs_created "${PTMNT?}" ports "${PTFS:-none}" \
+	    "${PTFS_RESULT-}" || :
+	rm -rf "${POUDRIERED:?}/ports/${PTNAME:?}" || :
 }
 
 check_portsnap_interactive() {
@@ -201,7 +207,7 @@ list)
 		display_setup "${format}" "-d"
 		display_add "PORTSTREE"
 	fi
-	while read ptname ptmethod ptpath; do
+	while mapfile_read_loop_redir ptname ptmethod ptpath; do
 		[ -z "${ptname}" ] && break
 		if [ ${NAMEONLY} -eq 0 ]; then
 			_pget timestamp ${ptname} timestamp || :
@@ -228,13 +234,11 @@ create)
 	: ${PTFS="${ZPOOL}${ZROOTFS}/ports/${PTNAME}"}
 
 	case "${PTNAME}" in
-	*:*)
+	*.*)
 		err 1 "The ports name cannot contain a period (.). See jail(8)"
 		;;
-	*-*)
-		err 1 "The ports name should not contain a dash (-). Poudriere will parse it as a SETNAME (-z)."
-		;;
 	esac
+	check_name_hyphen "ports tree" "${PTNAME}"
 
 	if [ "${METHOD}" = "null" ]; then
 		[ -z "${PTMNT}" ] && \
@@ -248,9 +252,14 @@ create)
 	[ "${PTFS}" != "none" ] && [ -d "${PTMNT}" ] && \
 	    err 1 "Directory ${PTMNT} already exists"
 
+	PTFS_RESULT=
+	# A signal waits until the hook is set and PTFS_RESULT says what
+	# createfs made.
+	critical_start
 	if [ "${METHOD}" != "null" ]; then
 		# This will exit if it fails to zfs create...
-		createfs ${PTNAME} ${PTMNT} ${PTFS:-none}
+		createfs "${PTNAME:?}" "${PTMNT:?}" "${PTFS:-none}" \
+		    PTFS_RESULT
 		# Ports runs without -e, but even if it did let's not
 		# short-circuit all of -e support in createfs.  It
 		# should have exited on error with err(), but be sure.
@@ -262,6 +271,7 @@ create)
 	# Wrap the ports creation in a special cleanup hook that will remove it
 	# if any error is encountered
 	CLEANUP_HOOK=cleanup_new_ports
+	critical_end
 
 	pset ${PTNAME} mnt ${PTMNT}
 	pset ${PTNAME} created_fs ${CREATED_FS}
@@ -277,27 +287,41 @@ create)
 			    err 1 " fail"
 			;;
 		svn*)
+			# !! Any changes here should be considered for jail.sh too.
 			if [ ! -x "${SVN_CMD}" ]; then
 				err 1 "svn or svnlite not installed. Perhaps you need to 'pkg install subversion'"
 			fi
 
-			msg_n "Checking out the ports tree..."
+			if [ -n "${quiet}" ]; then
+				msg_n "Checking out the ports tree..."
+			else
+				msg "Checking out the ports tree..."
+			fi
+			[ "${BRANCH}" = "none" ] && BRANCH=""
 			${SVN_CMD} ${quiet} co \
 				${SVN_PRESERVE_TIMESTAMP} \
-				${SVN_FULLURL}/${BRANCH} \
+				${SVN_FULLURL}${BRANCH:+/${BRANCH}} \
 				${PTMNT} || err 1 " fail"
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			;;
 		git*)
 			# !! Any changes here should be considered for jail.sh too.
 			if [ ! -x "${GIT_CMD}" ]; then
 				err 1 "Git is not installed. Perhaps you need to 'pkg install git'"
 			fi
-			msg_n "Cloning the ports tree..."
+			if [ -n "${quiet}" ]; then
+				msg_n "Cloning the ports tree..."
+			else
+				msg "Cloning the ports tree..."
+			fi
 			${GIT_CMD} clone ${GIT_DEPTH} ${quiet} \
 			    ${BRANCH:+-b ${BRANCH}} ${GIT_FULLURL} ${PTMNT} || \
 			    err 1 " fail"
-			echo " done"
+			if [ -n "${quiet}" ]; then
+				echo " done"
+			fi
 			;;
 		esac
 		pset ${PTNAME} method ${METHOD}
@@ -320,8 +344,10 @@ delete)
 	[ -d "${PTMNT}/ports" ] && PORTSMNT="${PTMNT}/ports"
 	${NULLMOUNT} | /usr/bin/grep -q "${PORTSMNT:-${PTMNT}} on" \
 		&& err 1 "Ports tree \"${PTNAME}\" is currently mounted and being used."
-	confirm_if_tty "Are you sure you want to delete the ports tree ${PTNAME} at ${PTMNT}?" || \
-	    err 1 "Not deleting ports tree"
+	if [ -z "${YES}" ]; then
+		confirm_if_tty "Are you sure you want to delete the ports tree ${PTNAME} at ${PTMNT}?" || \
+		    err 1 "Not deleting ports tree"
+	fi
 	maybe_run_queued "${saved_argv}"
 	msg_n "Deleting portstree \"${PTNAME}\"..."
 	# Regarding -F, older system ports trees will have method=- and
@@ -339,7 +365,7 @@ delete)
 			TMPFS_ALL=0 destroyfs ${PTMNT} ports || :
 		fi
 	fi
-	rm -rf ${POUDRIERED}/ports/${PTNAME} || :
+	rm -rf "${POUDRIERED:?}/ports/${PTNAME:?}" || :
 	echo " done"
 	;;
 
@@ -371,20 +397,33 @@ update)
 		echo " done"
 		;;
 	svn*)
-		msg_n "Updating portstree \"${PTNAME}\" with ${METHOD}..."
+		# !! Any changes here should be considered for jail.sh too.
+		if [ -n "${quiet}" ]; then
+			msg_n "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		else
+			msg "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		fi
 		${SVN_CMD} upgrade ${PORTSMNT:-${PTMNT}} 2>/dev/null || :
 		${SVN_CMD} ${quiet} update \
 			${SVN_PRESERVE_TIMESTAMP} \
 			${PORTSMNT:-${PTMNT}} || \
 		    err 1 " fail"
-		echo " done"
+		if [ -n "${quiet}" ]; then
+			echo " done"
+		fi
 		;;
 	git*)
 		# !! Any changes here should be considered for jail.sh too.
-		msg_n "Updating portstree \"${PTNAME}\" with ${METHOD}..."
+		if [ -n "${quiet}" ]; then
+			msg_n "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		else
+			msg "Updating ports tree \"${PTNAME}\" with ${METHOD}..."
+		fi
 		${GIT_CMD} -C ${PORTSMNT:-${PTMNT}} pull --rebase ${quiet} || \
 		    err 1 " fail"
-		echo " done"
+		if [ -n "${quiet}" ]; then
+			echo " done"
+		fi
 		;;
 	null|none) msg "Not updating portstree \"${PTNAME}\" with method ${METHOD}" ;;
 	*)

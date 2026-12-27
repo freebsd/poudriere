@@ -3,10 +3,10 @@
 PORTNAME=	foo-all-IGNORED
 DISTVERSION=	20161010
 PORTREVISION=	0
-FLAVORS=	DEFAULT FLAV
-FLAVOR?=	DEFAULT
-.if ${FLAVOR} != DEFAULT && !empty(FLAVORS:M${FLAVOR})
-PKGNAMESUFFIX=	-${FLAVOR}
+FLAVORS=	default flav
+FLAVOR?=	default
+.if ${FLAVOR} != default && !empty(FLAVORS:M${FLAVOR})
+PKGNAMESUFFIX=	-${FLAVOR:tu}
 .endif
 IGNORE=		ignored
 CATEGORIES=	misc
@@ -22,6 +22,7 @@ NO_BUILD=	yes
 NO_ARCH=	yes
 
 DATADIR=	${PREFIX}/share/freebsd
+FILESDIR=	${.CURDIR:H:H}/misc/freebsd-release-manifests/files
 
 do-install:
 	@${MKDIR} ${STAGEDIR}${DATADIR}/MANIFESTS

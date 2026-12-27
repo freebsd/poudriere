@@ -4,12 +4,12 @@ PORTNAME=	foo
 DISTVERSION=	20161010
 PORTREVISION=	0
 PKGNAMESUFFIX=	-OVERLAY
-FLAVORS=	DEFAULT FLAV IGNORED_OVERLAY
-FLAVOR?=	DEFAULT
-.if ${FLAVOR} != DEFAULT && !empty(FLAVORS:M${FLAVOR})
-PKGNAMESUFFIX:=	${PKGNAMESUFFIX}-${FLAVOR}
+FLAVORS=	default flav ignored_overlay
+FLAVOR?=	default
+.if ${FLAVOR} != default && !empty(FLAVORS:M${FLAVOR})
+PKGNAMESUFFIX:=	${PKGNAMESUFFIX}-${FLAVOR:tu}
 .endif
-.if ${FLAVOR} == IGNORED_OVERLAY
+.if ${FLAVOR} == ignored_overlay
 IGNORE=		ignored
 .endif
 CATEGORIES=	misc
@@ -17,18 +17,15 @@ MASTER_SITES=	#
 DISTFILES=	#
 
 MAINTAINER=	bdrewery@FreeBSD.org
-COMMENT=	FreeBSD release manifests
+COMMENT=	test port
 
 LICENSE=	BSD2CLAUSE
 
 NO_BUILD=	yes
 NO_ARCH=	yes
 
-DATADIR=	${PREFIX}/share/freebsd
-
 do-install:
-	@${MKDIR} ${STAGEDIR}${DATADIR}/MANIFESTS
-	${INSTALL_DATA} ${FILESDIR}/MANIFESTS/* \
-	    ${STAGEDIR}${DATADIR}/MANIFESTS/
+	@${MKDIR} ${STAGEDIR}${PREFIX}/foo/
+	@${TOUCH} ${STAGEDIR}${PREFIX}/foo/bar
 
 .include <bsd.port.mk>

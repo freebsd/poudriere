@@ -1,21 +1,19 @@
 set -e
-. common.sh
-. ${SCRIPTPREFIX}/include/util.sh
-. ${SCRIPTPREFIX}/include/fs.sh
+. ./common.sh
 set +e
 
 # This test is not intended to be a comprehesive test of the tool that do_clone
 # calls (cpdup). It is only intended to ensure do_clone flag handling does
 # what is expected.
 
-TMPDIR=$(mktemp -dt poudriere.do_clone)
+TMPDIR=$(mktemp -dt poudriere.do_clone) || exit 1
 export TMPDIR
 
 setup_src() {
 	if [ -n "${SRC_DIR}" ]; then
-		rm -rf "${SRC_DIR}"
+		rm -rf "${SRC_DIR:?}"
 	fi
-	SRC_DIR=$(mktemp -dt poudriere.do_clone)
+	SRC_DIR=$(mktemp -dt src) || exit 1
 	mkdir -p "${SRC_DIR}/deep/path/for/relative/testing"
 	SRC_DIR="${SRC_DIR}/deep/for/relative/testing/path"
 	mkdir -p "${SRC_DIR}/nested/path"
@@ -26,19 +24,19 @@ setup_src() {
 # Basic test
 {
 	setup_src
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Test not deleting files
 {
 	setup_src
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	mkdir -p "${DST_DIR}"
 	touch "${DST_DIR}/dont-delete-me"
 	do_clone -x "${SRC_DIR}" "${DST_DIR}"
@@ -49,13 +47,13 @@ setup_src() {
 
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Test deleting files
 {
 	setup_src
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	mkdir -p "${DST_DIR}"
 	touch "${DST_DIR}/delete-me"
 	do_clone_del "${SRC_DIR}" "${DST_DIR}"
@@ -66,19 +64,19 @@ setup_src() {
 
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Relative test
 {
 	setup_src
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone -rx "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Ignore based on .cpignore default (ignored)
@@ -89,7 +87,7 @@ setup_src() {
 	blah
 	EOF
 	touch "${SRC_DIR}/blah"
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
@@ -108,7 +106,7 @@ setup_src() {
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
 
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Ignore based on .cpignore
@@ -119,7 +117,7 @@ setup_src() {
 	blah
 	EOF
 	touch "${SRC_DIR}/blah"
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone -x "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
@@ -137,12 +135,12 @@ setup_src() {
 	# Fails due to missing blah/.cpignore files
 	assert 1 $? "diff"
 
-	rm -f "${SRC_DIR}/nested/blah"
-	rm -f "${SRC_DIR}/nested/.cpignore"
+	rm -f "${SRC_DIR:?}/nested/blah"
+	rm -f "${SRC_DIR:?}/nested/.cpignore"
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
 
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Ignore based on .cpignore
@@ -153,7 +151,7 @@ setup_src() {
 	blah
 	EOF
 	touch "${SRC_DIR}/blah"
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone -rx "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
@@ -171,12 +169,12 @@ setup_src() {
 	# Fails due to missing blah/.cpignore files
 	assert 1 $? "diff"
 
-	rm -f "${SRC_DIR}/nested/blah"
-	rm -f "${SRC_DIR}/nested/.cpignore"
+	rm -f "${SRC_DIR:?}/nested/blah"
+	rm -f "${SRC_DIR:?}/nested/.cpignore"
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
 
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Ignore based on .cpignore with -r with -x (redundant)
@@ -187,7 +185,7 @@ setup_src() {
 	blah
 	EOF
 	touch "${SRC_DIR}/blah"
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone -rx "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
@@ -205,12 +203,12 @@ setup_src() {
 	# Fails due to missing blah/.cpignore files
 	assert 1 $? "diff"
 
-	rm -f "${SRC_DIR}/nested/blah"
-	rm -f "${SRC_DIR}/nested/.cpignore"
+	rm -f "${SRC_DIR:?}/nested/blah"
+	rm -f "${SRC_DIR:?}/nested/.cpignore"
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
 
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Ignore based on custom embedded .cpignore
@@ -222,7 +220,7 @@ setup_src() {
 	blah
 	EOF
 	touch "${SRC_DIR}/blah"
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone -X ".cpignore" "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
@@ -239,12 +237,12 @@ setup_src() {
 	# Fails due to missing blah/.cpignore files
 	assert 1 $? "diff"
 
-	rm -f "${SRC_DIR}/blah"
-	rm -f "${SRC_DIR}/.cpignore"
+	rm -f "${SRC_DIR:?}/blah"
+	rm -f "${SRC_DIR:?}/.cpignore"
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
 
-	rm -rf "${SRC_DIR}" "${DST_DIR}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}"
 }
 
 # Ignore based on custom .cpignore
@@ -257,7 +255,7 @@ setup_src() {
 	EOF
 	touch "${SRC_DIR}/.cpignore"
 	touch "${SRC_DIR}/blah"
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone -X "${CPIGNORE}" "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
@@ -274,12 +272,12 @@ setup_src() {
 	# Fails due to missing blah file
 	assert 1 $? "diff"
 
-	rm -f "${SRC_DIR}/blah"
-	rm -f "${SRC_DIR}/nested/blah"
+	rm -f "${SRC_DIR:?}/blah"
+	rm -f "${SRC_DIR:?}/nested/blah"
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
 
-	rm -rf "${SRC_DIR}" "${DST_DIR}" "${CPIGNORE}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}" "${CPIGNORE:?}"
 }
 
 # Ignore based on custom .cpignore with -r
@@ -292,7 +290,7 @@ setup_src() {
 	EOF
 	touch "${SRC_DIR}/.cpignore"
 	touch "${SRC_DIR}/blah"
-	DST_DIR=$(mktemp -udt poudriere.do_clone)
+	DST_DIR=$(mktemp -udt dst)
 	do_clone -r -X "${CPIGNORE}" "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "do_clone"
 
@@ -309,14 +307,14 @@ setup_src() {
 	# Fails due to missing blah file
 	assert 1 $? "diff"
 
-	rm -f "${SRC_DIR}/blah"
-	rm -f "${SRC_DIR}/nested/blah"
+	rm -f "${SRC_DIR:?}/blah"
+	rm -f "${SRC_DIR:?}/nested/blah"
 	diff -urN "${SRC_DIR}" "${DST_DIR}"
 	assert 0 $? "diff"
 
-	rm -rf "${SRC_DIR}" "${DST_DIR}" "${CPIGNORE}"
+	rm -rf "${SRC_DIR:?}" "${DST_DIR:?}" "${CPIGNORE:?}"
 }
 
-rm -rf "${SRC_DIR}" "${DST_DIR}" "${CPIGNORE}" "${TMPDIR}"
+rm -rf "${SRC_DIR:?}" "${DST_DIR:?}" "${CPIGNORE:?}" "${TMPDIR:?}"
 
 exit 0

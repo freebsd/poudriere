@@ -23,82 +23,83 @@
 # SUCH DAMAGE.
 
 # Requires util.sh and hash.sh
+# shellcheck shell=ksh
 
-: ${SHASH_VAR_NAME_SUB_BADCHARS:=" /"}
-: ${SHASH_VAR_PATH:=${TMPDIR:-/tmp}}
-: ${SHASH_VAR_PREFIX=$$}
+: "${SHASH_VAR_NAME_SUB_BADCHARS:=" /"}"
+: "${SHASH_VAR_PATH:="${TMPDIR:-/tmp}"}"
+: "${SHASH_VAR_PREFIX="$$"}"
 add_relpath_var SHASH_VAR_PATH || err "Failed to add SHASH_VAR_PATH to relpaths"
 
 _shash_var_name() {
-	local var="${1}"
+	[ $# -eq 2 ] || eargs _shash_var_name var key
+	local _svn_var="${1}"
+	local _svn_key="${2}"
+	local _svn_varkey
 
+	_svn_varkey="${_svn_var:?}%${_svn_key:?}"
 	# Replace SHASH_VAR_NAME_SUB_BADCHARS matches with _
-	_gsub_badchars "${var}" "${SHASH_VAR_NAME_SUB_BADCHARS}" _shash_var_name
+	_gsub_badchars "${_svn_varkey:?}" \
+	    "${SHASH_VAR_NAME_SUB_BADCHARS:?}" _shash_var_name
+}
+
+_shash_var_path() {
+	_shash_var_path="${SHASH_VAR_PATH:+${SHASH_VAR_PATH}/}${SHASH_VAR_PREFIX}"
 }
 
 _shash_varkey_file() {
-	local varkey="${1}%${2}"
-	local _shash_var_name
+	[ $# -eq 2 ] || eargs _shash_varkey_file var key
+	local _svf_var="${1}"
+	local _svf_key="${2}"
+	local _shash_var_name _shash_var_path
 
-	_shash_var_name "${varkey}"
-	_shash_varkey_file="${SHASH_VAR_PATH}/${SHASH_VAR_PREFIX}${_shash_var_name}"
+	_shash_var_name "${_svf_var:?}" "${_svf_key:?}"
+	_shash_var_path
+	_shash_varkey_file="${_shash_var_path}${_shash_var_name:?}"
 }
 
 shash_get() {
 	local -; set +x
-	[ $# -ne 3 ] && eargs shash_get var key var_return
-	local var="$1"
-	local key="$2"
-	local var_return="$3"
-	local _shash_varkey_file _f _value _values
-	local ret
+	[ $# -eq 3 ] || eargs shash_get var key var_return
+	local sg_var="$1"
+	local sg_key="$2"
+	local sg_var_return="$3"
+	local _shash_var_name _shash_var_path _f _sh_value
+	local sg_ret
 
-	ret=1
-	_values=
-	if [ "${USE_CACHED}" = "yes" ] && \
-	    [ "${var}" = "pkgname-origin" -o "${var}" = "origin-pkgname" ]; then
-		# XXX: This is ignoring var
-		# XXX: This only supports origin-pkgname and pkgname-origin
-		_values="$(cachec -s "/${MASTERNAME}" "get ${key}")"
-		if [ -n "${_values}" ]; then
-			ret=0
-		fi
-	else
-		_shash_varkey_file "${var}" "${key}"
-		# This assumes globbing works
-		for _f in ${_shash_varkey_file}; do
-			case "${_f}" in
-			*"*"*) break ;; # no file found
-			esac
-			if read_line _value "${_f}"; then
-				_values="${_values}${_values:+ }${_value}"
-				ret=0
-			fi
-		done
-	fi
-
-	setvar "${var_return}" "${_values}"
-
-	return ${ret}
+	sg_ret=0
+	_shash_var_path
+	_shash_var_name "${sg_var:?}" "${sg_key:?}"
+	_f="${_shash_var_path}${_shash_var_name:?}"
+	case "${sg_var_return:?}" in
+	-)
+		readlines_file -- "${_f:?}" - || sg_ret=$?
+		;;
+	*)
+		readlines_file -- "${_f:?}" _sh_value || sg_ret=$?
+		case "${sg_ret}" in
+		0) ;;
+		*) _sh_value= ;;
+		esac
+		setvar "${sg_var_return}" "${_sh_value}" || return
+		;;
+	esac
+	return "${sg_ret}"
 }
 
 shash_exists() {
 	local -; set +x
-	[ $# -ne 2 ] && eargs shash_exists var key
+	[ $# -eq 2 ] || eargs shash_exists var key
 	local var="$1"
 	local key="$2"
-	local _shash_varkey_file _f
+	local _shash_var_path _shash_var_name _f
 
-	_shash_varkey_file "${var}" "${key}"
-	# This assumes globbing works
-	for _f in ${_shash_varkey_file}; do
-		case "${_f}" in
-		*"*"*) break ;; # no file found
-		esac
-		[ -r "${_f}" ] || break
-		return 0
-	done
-	return 1
+	_shash_var_path
+	_shash_var_name "${var:?}" "${key:?}"
+	_f="${_shash_var_path}${_shash_var_name}"
+	if [ ! -r "${_f:?}" ]; then
+		return 1
+	fi
+	return 0
 }
 
 shash_set() {
@@ -109,91 +110,120 @@ shash_set() {
 	local value="$3"
 	local _shash_varkey_file
 
-	if [ "${USE_CACHED}" = "yes" ] && \
-	    [ "${var}" = "pkgname-origin" -o "${var}" = "origin-pkgname" ]; then
-		# XXX: This is ignoring var
-		# XXX: This only supports origin-pkgname and pkgname-origin
-		cachec -s "/${MASTERNAME}" "set ${key} ${value}"
-	else
-		_shash_varkey_file "${var}" "${key}"
-		echo "${value}" > "${_shash_varkey_file}"
-	fi
+	_shash_varkey_file "${var}" "${key}"
+	case "${value+set}" in
+	set)
+		write_atomic -- "${_shash_varkey_file:?}" "${value}" || return
+		;;
+	*)
+		: > "${_shash_varkey_file:?}" || return
+		;;
+	esac
 }
 
 shash_read() {
 	local -; set +x
 	[ $# -eq 2 ] || eargs shash_read var key
-	local var="$1"
-	local key="$2"
-	local _shash_varkey_file
+	local sr_var="$1"
+	local sr_key="$2"
 
-	_shash_varkey_file "${var}" "${key}"
-	mapfile_cat_file "${_shash_varkey_file}"
+	shash_get "${sr_var}" "${sr_key}" -
 }
 
 shash_read_mapfile() {
 	local -; set +x
-	[ $# -eq 3 ] || eargs shash_read var key mapfile_handle_var
-	local var="$1"
-	local key="$2"
-	local mapfile_handle_var="$3"
+	[ $# -eq 3 ] || eargs shash_read_mapfile var key mapfile_handle_var
+	local srm_var="$1"
+	local srm_key="$2"
+	local srm_mapfile_hadle_var="$3"
 	local _shash_varkey_file
 
-	_shash_varkey_file "${var}" "${key}"
-	mapfile "${mapfile_handle_var}" "${_shash_varkey_file}" "re"
+	_shash_varkey_file "${srm_var}" "${srm_key}"
+	# shellcheck disable=SC2034
+	mapfile -q "${srm_mapfile_hadle_var}" "${_shash_varkey_file}" "re"
 }
 
 shash_write() {
 	local -; set +x
-	[ $# -eq 2 ] || eargs shash_write var key
+	[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || eargs shash_write '[-T]' var key
+	local flag Tflag
+	local OPTIND=1
+
+	Tflag=
+	while getopts "T" flag; do
+		case "${flag}" in
+		T)
+			Tflag=1
+			;;
+		*) err "${EX_USAGE}" "shash_write: Invalid flag ${flag}" ;;
+		esac
+	done
+	shift $((OPTIND-1))
+	[ "$#" -eq 2 ] || eargs shash_write '[-T]' var key
 	local var="$1"
 	local key="$2"
 	local _shash_varkey_file
 
 	_shash_varkey_file "${var}" "${key}"
-	write_atomic "${_shash_varkey_file}"
+	write_atomic ${Tflag:+-T} -- "${_shash_varkey_file:?}"
 }
 
 shash_remove_var() {
 	local -; set +x
 	[ $# -eq 1 ] || eargs shash_remove_var var
-	local var="$1"
-	local _shash_varkey_file
+	local srv_var="$1"
 
-	# This assumes globbing works
-	_shash_var_name "${var}%*"
-	find -x "${SHASH_VAR_PATH}" \
-	    -name "${SHASH_VAR_PREFIX}${_shash_var_name}" \
-	    -delete || :
+	# This assumes globbing works for shash.
+	_shash_unset "${srv_var:?}" "*" 1
 }
 
 shash_remove() {
 	local -; set +x
-	[ $# -ne 3 ] && eargs shash_remove var key var_return
-	local var="$1"
-	local key="$2"
-	local ret
+	[ $# -eq 3 ] || eargs shash_remove var key var_return
+	local sr_var="$1"
+	local sr_key="$2"
+	local sr_ret
 
-	ret=0
-	shash_get "$@" || ret=$?
-	if [ ${ret} -eq 0 ]; then
-		shash_unset "${var}" "${key}"
-	fi
-	return ${ret}
+	sr_ret=0
+	shash_get "$@" || sr_ret="$?"
+	case "${sr_ret}" in
+	0)
+		shash_unset "${sr_var}" "${sr_key}"
+		;;
+	esac
+	return "${sr_ret}"
 }
 
 shash_unset() {
 	local -; set +x
 	[ $# -eq 2 ] || eargs shash_unset var key
-	local var="$1"
-	local key="$2"
-	local _shash_varkey_file
+	local su_var="$1"
+	local su_key="$2"
 
-	if [ "${USE_CACHED}" = "yes" ]; then
-		err 1 "shash_unset unimplemented for USE_CACHED"
-		cachec -s /${MASTERNAME} "unset ${var}-${key}"
-	else
-		_shash_varkey_file "${var}" "${key}"
-		rm -f ${_shash_varkey_file}
-	fi
+	_shash_unset "${su_var}" "${su_key}" 0
+}
+
+# Globbing is allowed internally for shash_remove_var()
+_shash_unset() {
+	local -; set +x
+	[ $# -eq 3 ] || eargs _shash_unset var key allow_glob
+	local _shu_var="$1"
+	local _shu_key="$2"
+	local _shu_allow_glob="$3"
+	local _shash_var_path _shash_var_name
+
+	_shash_var_path
+	_shash_var_name "${_shu_var:?}" "${_shu_key:?}"
+	case "${_shu_allow_glob}" in
+	1)
+		# Ensure globbing is on
+		set +o noglob
+		# Don't glob the path.
+		# shellcheck disable=SC2086
+		rm -f -- "${_shash_var_path}"${_shash_var_name:?}
+		;;
+	0)
+		rm -f -- "${_shash_var_path}${_shash_var_name:?}"
+		;;
+	esac
 }

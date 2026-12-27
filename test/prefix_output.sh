@@ -1,13 +1,14 @@
 set -e
-. common.sh
-. ${SCRIPTPREFIX}/include/hash.sh
-. ${SCRIPTPREFIX}/include/parallel.sh
-. ${SCRIPTPREFIX}/include/util.sh
+. ./common.sh
 set +e
 
 # Override common.sh msg_warn
 msg_warn() {
 	echo "$@" >&2
+}
+
+msg() {
+	echo "$@"
 }
 
 test_output() {
@@ -20,15 +21,16 @@ test_output() {
 	return "${ret}"
 }
 
-OUTPUT=$(mktemp -ut poudriere)
-ret=0
-
 # Test twice. With and Without timestamp util.
-USE_TIMESTAMP=0
-until [ "${USE_TIMESTAMP}" -eq 2 ]; do
+set_test_contexts - '' '' <<-EOF
+USE_TIMESTAMP 0 1
+EOF
+
+while get_test_context; do
+	OUTPUT=$(mktemp -ut poudriere)
 
 	if [ "${USE_TIMESTAMP}" -eq 1 ]; then
-		TS="[00:00:00] "
+		TS="\[00:00:0[012]\] "
 	fi
 
 	# Basic output test with prefix_stderr_quick
@@ -51,7 +53,11 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		EOF
 		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr_quick stderr output should match"
-	) || ret=1
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# Basic output test with prefix_stdout
 	(
@@ -60,11 +66,10 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		    > "${OUTPUT}" 2> "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stdout test_output 0 wrong exit status"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}" <<-EOF
 		${TS}STDOUT: test stdout 1
 		${TS}STDOUT: test stdout 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stdout stdout output should match"
 
 		cat > "${OUTPUT}.expected" <<-EOF
@@ -73,7 +78,11 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		EOF
 		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stdout stderr output should match"
-	) || ret=2
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# Basic output test with prefix_stderr
 	(
@@ -89,13 +98,16 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr stdout output should match"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}.stderr" <<-EOF
 		${TS}STDERR: test stderr 1
 		${TS}STDERR: test stderr 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr stderr output should match"
-	) || ret=3
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# Basic output test with prefix_output
 	(
@@ -104,20 +116,22 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		    > "${OUTPUT}" 2> "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_output test_output 0 wrong exit status"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}" <<-EOF
 		${TS}OUTPUT: test stdout 1
 		${TS}OUTPUT: test stdout 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_output stdout output should match"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}.stderr" <<-EOF
 		${TS}OUTPUT: test stderr 1
 		${TS}OUTPUT: test stderr 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_output stderr output should match"
-	) || ret=4
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# Basic output test with chaining prefix_stderr and prefix_stdout
 	(
@@ -126,20 +140,22 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		    > "${OUTPUT}" 2> "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr+prefix_stdout test_output 0 wrong exit status"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}" <<-EOF
 		${TS}STDOUT: test stdout 1
 		${TS}STDOUT: test stdout 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr+prefix_stdout stdout output should match"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}.stderr" <<-EOF
 		${TS}STDERR: test stderr 1
 		${TS}STDERR: test stderr 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr+prefix_stdout stderr output should match"
-	) || ret=5
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# Now test exit statuses (pipefail and such)
 
@@ -164,7 +180,11 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		EOF
 		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr_quick/5 stderr output should match"
-	) || ret=6
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# pipefail test with prefix_stdout
 	(
@@ -173,11 +193,10 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		    > "${OUTPUT}" 2> "${OUTPUT}.stderr"
 		assert 5 $? "ts=${USE_TIMESTAMP} prefix_stdout test_output 5 wrong exit status"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}" <<-EOF
 		${TS}STDOUT: test stdout 1
 		${TS}STDOUT: test stdout 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stdout/5 stdout output should match"
 
 		cat > "${OUTPUT}.expected" <<-EOF
@@ -186,7 +205,11 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		EOF
 		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stdout/5 stderr output should match"
-	) || ret=7
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# pipefail test with prefix_stderr
 	(
@@ -202,13 +225,16 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr/5 stdout output should match"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}.stderr" <<-EOF
 		${TS}STDERR: test stderr 1
 		${TS}STDERR: test stderr 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr/5 stderr output should match"
-	) || ret=8
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# pipefail test with prefix_output
 	(
@@ -217,20 +243,22 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		    > "${OUTPUT}" 2> "${OUTPUT}.stderr"
 		assert 5 $? "ts=${USE_TIMESTAMP} prefix_output test_output 5 wrong exit status"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}" <<-EOF
 		${TS}OUTPUT: test stdout 1
 		${TS}OUTPUT: test stdout 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_output/5 stdout output should match"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}.stderr" <<-EOF
 		${TS}OUTPUT: test stderr 1
 		${TS}OUTPUT: test stderr 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_output/5 stderr output should match"
-	) || ret=9
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
 
 	# pipefail test with chaining prefix_stderr and prefix_stdout
 	(
@@ -239,26 +267,23 @@ until [ "${USE_TIMESTAMP}" -eq 2 ]; do
 		    > "${OUTPUT}" 2> "${OUTPUT}.stderr"
 		assert 5 $? "ts=${USE_TIMESTAMP} prefix_stderr+prefix_stdout test_output 5 wrong exit status"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}" <<-EOF
 		${TS}STDOUT: test stdout 1
 		${TS}STDOUT: test stdout 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr+prefix_stdout/5 stdout output should match"
 
-		cat > "${OUTPUT}.expected" <<-EOF
+		assert_file_reg - "${OUTPUT}.stderr" <<-EOF
 		${TS}STDERR: test stderr 1
 		${TS}STDERR: test stderr 2
 		EOF
-		diff -u "${OUTPUT}.expected" "${OUTPUT}.stderr"
 		assert 0 $? "ts=${USE_TIMESTAMP} prefix_stderr+prefix_stdout/5 stderr output should match"
-	) || ret=10
+	)
+	ret=$?
+	mapfile_cat_file -q "${OUTPUT}" || :
+	mapfile_cat_file -q "${OUTPUT}.stderr" >&2 || :
+	assert 0 "${ret}"
+	rm -f "${OUTPUT}" "${OUTPUT}.stderr" "${OUTPUT}.expected"
 
-	USE_TIMESTAMP=$((USE_TIMESTAMP + 1))
+	unset OUTPUT ret TS
 done
-
-rm "${OUTPUT}" "${OUTPUT}.stderr" "${OUTPUT}.expected"
-if ! have_pipefail && [ ${ret} -ne 0 ]; then
-	ret=77	# SKIP
-fi
-exit "${ret}"

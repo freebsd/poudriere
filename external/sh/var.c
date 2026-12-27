@@ -32,14 +32,6 @@
  * SUCH DAMAGE.
  */
 
-#ifndef lint
-#if 0
-static char sccsid[] = "@(#)var.c	8.3 (Berkeley) 5/4/95";
-#endif
-#endif /* not lint */
-#include <sys/cdefs.h>
-__FBSDID("$FreeBSD$");
-
 #include <unistd.h>
 #include <stdlib.h>
 #include <paths.h>
@@ -236,16 +228,18 @@ setvar(const char *name, const char *val, int flags)
 	p = name;
 	if (! is_name(*p))
 		isbad = 1;
-	p++;
-	for (;;) {
-		if (! is_in_name(*p)) {
-			if (*p == '\0' || *p == '=')
-				break;
-			isbad = 1;
-		}
+	else {
 		p++;
+		for (;;) {
+			if (! is_in_name(*p)) {
+				if (*p == '\0' || *p == '=')
+					break;
+				isbad = 1;
+			}
+			p++;
+		}
+		namelen = p - name;
 	}
-	namelen = p - name;
 	if (isbad)
 		error("%.*s: bad variable name", (int)namelen, name);
 	len = namelen + 2;		/* 2 is space for '=' and '\0' */
@@ -968,4 +962,12 @@ find_var(const char *name, struct var ***vppp, int *lenp)
 		return vp;
 	}
 	return NULL;
+}
+
+long shpid = -1;
+void
+setmypid(void)
+{
+
+	shpid = getpid();
 }

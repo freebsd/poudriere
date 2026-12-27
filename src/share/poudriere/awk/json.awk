@@ -30,25 +30,31 @@
 function group_type(type) {
   if (type == "svn_url")
     return "string"
-  if (type == "setname")
+  else if (type == "git_hash")
     return "string"
-  if (type == "ptname")
+  else if (type == "git_dirty")
     return "string"
-  if (type == "jailname")
+  else if (type == "overlays")
     return "string"
-  if (type == "buildname")
+  else if (type == "setname")
     return "string"
-  if (type == "mastername")
+  else if (type == "ptname")
     return "string"
-  if (type == "started")
+  else if (type == "jailname")
     return "string"
-  if (type == "ended")
+  else if (type == "buildname")
     return "string"
-  if (type == "builders")
+  else if (type == "mastername")
+    return "string"
+  else if (type == "started")
+    return "string"
+  else if (type == "ended")
+    return "string"
+  else if (type == "builders")
     return "array"
-  if (type == "jobs")
+  else if (type == "jobs")
     return "array"
-  if (type == "status")
+  else if (type == "status")
     return "string"
   return "object"
 }
@@ -75,6 +81,7 @@ function originspec_decode(originspec, originspec_items) {
   split(originspec, originspec_items, "@")
   # 1 = origin
   # 2 = FLAVOR
+  # XXX: subpkg
 }
 
 function end_type() {
@@ -98,15 +105,15 @@ function end_type() {
           print "\"pkgname\":\"" pkgname "\","
           if (port_status_type == "built" ) {
 	    print "\"elapsed\":\"" build_reasons[3] "\","
-          } else if (port_status_type == "queued") {
-            print "\"reason\":\"" build_reasons[3] "\","
           } else if (port_status_type == "remaining") {
 	    print "\"status\":\"" build_reasons[2] "\","
           } else if (port_status_type == "failed") {
 	    print "\"phase\":\"" build_reasons[3] "\","
 	    print "\"errortype\":\"" build_reasons[4] "\","
 	    print "\"elapsed\":\"" build_reasons[5] "\","
-	  } else if (port_status_type == "ignored") {
+	  } else if (port_status_type == "ignored" ||
+                    port_status_type == "queued" ||
+                    port_status_type == "inspected") {
 	    reason_length = length(build_reasons)
 	    for (n = 3; n <= reason_length; n++) {
 	      if (n == 3)

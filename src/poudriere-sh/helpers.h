@@ -24,8 +24,10 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <assert.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stdlib.h>
 
 struct sigdata {
 	struct sigaction oact;
@@ -38,6 +40,7 @@ struct sigdata {
 void trap_push(int signo, struct sigdata *sd);
 void trap_push_sh(int signo, struct sigdata *sd);
 void trap_pop(int signo, struct sigdata *sd);
+double parse_duration(const char *duration);
 
 #ifdef SHELL
 #include <errno.h>
@@ -48,16 +51,23 @@ void trap_pop(int signo, struct sigdata *sd);
  * Any other functions can use stdio as long as they undef what they
  * use from here. No mixing between stdio functions and the shell
  * builtins can be done.
+ * -- Using these are fine as long as stdio/stdin/stderr is not used.
  */
 #undef FILE
-#define FILE MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
-#define fclose MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
-#define fdclose MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
-#define fdcloseall MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
-#define fdopen MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
-#define fmemopen MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
-#define fopen MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
-#define freopen MUST_UNDEF_STDIO_FUNCTIONS_AND_NOT_MIX_WITH_FPRINTF
+#define FILE MUST_NOT_MIX_STDIO_WITH_SH_HANDLING
+
+#undef getchar
+static inline char mygetchar(void) {
+    char c;
+
+    return (read(STDIN_FILENO, &c, 1) ? c : EOF);
+}
+#define getchar mygetchar
+/* Use the sh version */
+#undef fputc
+#define fputc(c, stream) putc((c), (stream))
+
+#undef stdin
 
 #define err_set_exit notimplemented
 #define err_set_file notimplemented
@@ -89,13 +99,49 @@ void trap_pop(int signo, struct sigdata *sd);
 
 #include "shell.h"
 
-void * ckmalloc(size_t);
-void * ckrealloc(void *, int);
-void ckfree(void *);
+/*
+ * Avoiding sh's version of these as explained in FreeBSD add265c6b.
+ */
+static void
+badalloc(const char *message)
+{
+	write(2, message, strlen(message));
+	abort();
+}
 
-#define malloc ckmalloc
-#define realloc ckrealloc
-#define free ckfree
+static inline void*
+ckmalloc(size_t nbytes)
+{
+	void *p;
+
+	if (!is_int_on())
+		badalloc("Unsafe ckmalloc() call\n");
+	p = malloc(nbytes);
+	return p;
+}
+
+
+/*
+ * Same for realloc.
+ */
+
+static inline void*
+ckrealloc(void *p, int nbytes)
+{
+	if (!is_int_on())
+		badalloc("Unsafe ckrealloc() call\n");
+	p = realloc(p, nbytes);
+	return p;
+}
+
+static inline void
+ckfree(void *p)
+{
+	if (!is_int_on())
+		badalloc("Unsafe ckfree() call\n");
+	free(p);
+}
+
 
 /* This kinda works but does not free memory, close fd, or INTON. */
 #undef exit
@@ -171,9 +217,49 @@ void verrorwithstatus(int, const char *, va_list) __printf0like(2, 0) __dead2;
 
 #undef getopt
 #define getopt pgetopt
-#undef optopt
+#define getopt_long(argc, argv, optstring, longopts, longindex) \
+    getopt(argc, argv, optstring)
 #undef opterr
 #undef optreset
-int pgetopt(int argc, char *argv[], const char *optstring);
+#undef optarg
+#define optarg shoptarg
+static inline int
+pgetopt(const int argc, char *argv[], const char *optstring)
+{
+	int ch;
+
+	assert(optind != 1 || argptr == argv + optind);
+	argptr = argv + optind;
+	ch = nextopt(optstring);
+	if (ch == '\0') {
+		ch = -1;
+		optind = 1;
+	}
+	optind = argptr - argv;
+	assert(argc - optind == argc - (argptr - argv));
+	assert(argv + optind == argptr);
+	return ((optopt = ch));
+}
+
+#define getpid	pgetpid
+extern long shpid;
+#ifndef NDEBUG
+pid_t __sys_getpid(void);
+#endif
+inline static pid_t
+pgetpid(void)
+{
+
+	assert(__sys_getpid() == shpid);
+	return (shpid);
+}
+
+#define getprogname pgetprogname
+extern char *commandname;
+inline static const char *
+getprogname() {
+
+	return (commandname);
+}
 
 #endif

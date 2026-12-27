@@ -32,14 +32,6 @@
  * SUCH DAMAGE.
  */
 
-#ifndef lint
-#if 0
-static char sccsid[] = "@(#)trap.c	8.5 (Berkeley) 6/5/95";
-#endif
-#endif /* not lint */
-#include <sys/cdefs.h>
-__FBSDID("$FreeBSD$");
-
 #include <signal.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -471,6 +463,7 @@ dotrap(void)
 	in_dotrap--;
 }
 
+int in_trap(void) { return in_dotrap; }
 
 void
 trap_init(void)

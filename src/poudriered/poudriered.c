@@ -33,7 +33,6 @@
 #include <sys/event.h>
 #include <sys/param.h>
 #include <sys/time.h>
-#include <sys/sbuf.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <sys/stat.h>
@@ -56,6 +55,9 @@
 #include <ucl.h>
 #include <unistd.h>
 
+#include <xmalloc.h>
+#include <xstring.h>
+
 static ucl_object_t *conf;
 static ucl_object_t *queue = NULL;
 static int server_fd = -1;
@@ -67,10 +69,12 @@ static struct kevent ke;
 char mypath[MAXPATHLEN];
 time_t mytime;
 
+const char *poudriered_conf = PREFIX "/etc/poudriered.conf";
+
 struct client {
 	int fd;
 	struct sockaddr_storage ss;
-	struct sbuf *buf;
+	xstring *buf;
 	uid_t uid;
 	gid_t gid;
 };
@@ -148,7 +152,7 @@ load_conf(void)
 
 	parser = ucl_parser_new(UCL_PARSER_KEY_LOWERCASE);
 
-	if (!ucl_parser_add_file(parser, PREFIX "/etc/poudriered.conf")) {
+	if (!ucl_parser_add_file(parser, poudriered_conf)) {
 		warnx("Failed to parse configuration file: %s",
 		    ucl_parser_get_error(parser));
 		return (NULL);
@@ -205,7 +209,7 @@ close_socket(int dummy)
 void
 client_free(struct client *cl)
 {
-	sbuf_delete(cl->buf);
+	xstring_free(cl->buf);
 	if (cl->fd != -1)
 		close(cl->fd);
 	free(cl);
@@ -487,21 +491,23 @@ execute_cmd(void)
 	int error;
 	char **argv;
 	char *buf, *tofree, *arg;
+	const char *logpath;
 	int argc, argvl;
 	const ucl_object_t *o, *a, *l;
 
 	if (running == NULL)
 		return;
 
+	logpath = "/var/log/poudriered.log";
 	l = ucl_object_find_key(running, "log");
-	if (l != NULL)
-		mkdirs(ucl_object_tostring(l), true);
-	fds[0] = open(l != NULL ? ucl_object_tostring(l) :
-	    "/tmp/poudriered.log", O_CREAT|O_RDWR|O_TRUNC, 0644);
+	/* Custom log paths are only accepted from trusted scheduled commands. */
+	if (l != NULL && l->type == UCL_STRING) {
+		logpath = ucl_object_tostring(l);
+		mkdirs(logpath, true);
+	}
+	fds[0] = open(logpath, O_CREAT|O_RDWR|O_TRUNC|O_NOFOLLOW, 0644);
 	if (fds[0] == -1) {
-		syslog(LOG_ERR, "Unable to open %s: %s",
-		    l != NULL ? ucl_object_tostring(l) : "/tmp/poudriered.log",
-		    strerror(errno));
+		syslog(LOG_ERR, "Unable to open %s: %s", logpath, strerror(errno));
 	}
 	if (fds[0] == -1 && (fds[0] = open("/dev/null", O_RDWR)) == -1) {
 		syslog(LOG_ERR, "Unable to open /dev/null");
@@ -520,7 +526,7 @@ execute_cmd(void)
 	posix_spawn_file_actions_adddup2(&action, fds[0], STDERR_FILENO);
 
 	argvl = 1024;
-	argv = malloc(argvl * sizeof(char *));
+	argv = xmalloc(argvl * sizeof(char *));
 	argv[0] = "poudriere";
 	argv[1] = (char *)ucl_object_tostring(o);
 	argc = 2;
@@ -571,6 +577,9 @@ process_queue(void)
 	if (running != NULL)
 		return;
 
+	if (ucl_array_size(queue) == 0)
+		return;
+
 	running = ucl_array_pop_first(queue);
 
 	execute_cmd();
@@ -584,6 +593,7 @@ append_to_queue(const ucl_object_t *cmd)
 
 	return (true);
 }
+
 static void
 keep(const ucl_object_t *c, struct client *cl)
 {
@@ -607,8 +617,8 @@ client_exec(struct client *cl)
 
 	/* unpack the command */
 	p = ucl_parser_new(UCL_PARSER_KEY_LOWERCASE);
-	if (!ucl_parser_add_chunk(p, (const unsigned char *)sbuf_data(cl->buf),
-	    sbuf_len(cl->buf))) {
+	fflush(cl->buf->fp);
+	if (!ucl_parser_add_string(p, cl->buf->buf, 0)) {
 		send_error(cl, ucl_parser_get_error(p));
 		ucl_parser_free(p);
 		return;
@@ -617,8 +627,13 @@ client_exec(struct client *cl)
 	cmd = ucl_parser_get_object(p);
 	ucl_parser_free(p);
 
-	syslog(LOG_INFO, "uid(%d) sent request: %s", cl->uid,
-	    sbuf_data(cl->buf));
+	syslog(LOG_INFO, "uid(%d) sent request: %s", cl->uid, cl->buf->buf);
+	if (ucl_object_find_key(cmd, "log") != NULL) {
+		send_error(cl, "Client-supplied log paths are not supported");
+		keep(ucl_object_find_key(cmd, "keep"), cl);
+		ucl_object_unref(cmd);
+		return;
+	}
 
 	if ((c = ucl_object_find_key(cmd, "operation"))) {
 		/* The user specified an operation not a command */
@@ -630,16 +645,17 @@ client_exec(struct client *cl)
 					send_error(cl, "failed to reload");
 				else
 					send_ok(cl, "reloaded");
-			} else if (!strcmp(ucl_object_tostring(c), "queue"))
-				send_object(cl, queue);
-			else if (!strcmp(ucl_object_tostring(c), "status")) {
+			} else if (!strcmp(ucl_object_tostring(c), "list")) {
+				send_object(cl, ucl_object_ref(queue));
+			} else if (!strcmp(ucl_object_tostring(c), "status")) {
 				msg = ucl_object_typed_new(UCL_OBJECT);
 				ucl_object_insert_key(msg,
-				    ucl_object_fromstring(running ? "running" :
+				    ucl_object_fromstring(running != NULL ? "running" :
 				    "idle"), "state", 5, true);
-				ucl_object_insert_key(msg, running ?
-				    running : ucl_object_new(), "data", 4,
-				    true);
+				if (running) {
+					ucl_object_insert_key(msg, ucl_object_ref(running),
+					    "data", 4, true);
+				}
 				send_object(cl, msg);
 			} else if (!strcmp(ucl_object_tostring(c), "exit")) {
 				close(cl->fd);
@@ -705,12 +721,11 @@ client_read(struct client *cl, long len)
 	if ((r < 0) && ((errno == EINTR) || (errno == EAGAIN)))
 		return;
 
-	sbuf_bcat(cl->buf, buf, r);
+	fwrite(buf, r, 1, cl->buf->fp);
 
 	if ((long)r == len) {
-		sbuf_finish(cl->buf);
 		client_exec(cl);
-		sbuf_clear(cl->buf);
+		xstring_reset(cl->buf);
 	}
 }
 
@@ -720,11 +735,11 @@ client_new(int fd)
 	socklen_t sz;
 	struct client *cl;
 
-	if ((cl = malloc(sizeof(struct client))) == NULL)
+	if ((cl = xmalloc(sizeof(struct client))) == NULL)
 		errx(EXIT_FAILURE, "Unable to allocate memory");
 
 	sz = sizeof(cl->ss);
-	cl->buf = sbuf_new_auto();
+	cl->buf = xstring_new();
 
 #ifdef SOCK_CLOEXEC
 	cl->fd = accept4(fd, (struct sockaddr *)&(cl->ss), &sz, SOCK_CLOEXEC);
@@ -853,8 +868,8 @@ serve(void)
 
 			/* process died */
 			if (evlist[i].filter == EVFILT_PROC) {
+				printf("exit\n");
 				int status = evlist[i].data;
-				ucl_object_unref(running);
 				if (WIFEXITED(status))
 					syslog(LOG_INFO, "Command exited with "
 					    "status: %d", WEXITSTATUS(status));
@@ -864,6 +879,7 @@ serve(void)
 				else
 					syslog(LOG_INFO, "Command terminated");
 
+				ucl_object_unref(running);
 				running = NULL;
 				setproctitle("idle");
 				continue;

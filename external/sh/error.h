@@ -28,9 +28,6 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
- *
- *	@(#)error.h	8.2 (Berkeley) 5/4/95
- * $FreeBSD$
  */
 
 /*
@@ -58,6 +55,7 @@ extern volatile sig_atomic_t exception;
 #define EXERROR 1	/* a generic error with exitstatus */
 #define EXEXIT 2	/* call exitshell(exitstatus) */
 
+extern int errlinno;
 
 /*
  * These macros allow the user to suspend the handling of interrupt signals
