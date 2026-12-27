@@ -28,7 +28,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd November 10, 2025
+.Dd November 29, 2026
 .Dt POUDRIERE-BULK 8
 .Os
 .Sh NAME
@@ -337,7 +337,40 @@ ports by defining
 .Va TRYBROKEN
 for the build.
 .It Fl t
-Add some testing to the specified ports.
+Test the specified ports for build and packaging problems,
+running the same checks as
+.Xr poudriere-testport 8 :
+.Bl -bullet -compact
+.It
+Build with
+.Va DEVELOPER_MODE
+and
+.Va STRICT_DEPENDS
+set.
+.It
+Check for files touched outside of
+.Va WRKDIR
+during the build.
+.It
+Run the
+.Cm stage-qa
+and
+.Cm check-plist
+targets after staging.
+.It
+Check for files installed outside of
+.Va STAGEDIR
+during staging.
+.It
+Install and deinstall the package and check for leftover
+files and directories.
+.It
+Warn about processes left running in the jail.
+.El
+.Pp
+Failures are fatal unless
+.Fl k
+is given.
 Add
 .Fl r
 to recursively test all port dependencies as well.
