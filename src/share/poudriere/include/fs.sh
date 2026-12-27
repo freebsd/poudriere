@@ -23,6 +23,28 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+remove_altroot() {
+	[ $# -eq 1 ] || eargs remove_altroot mountpoint
+	local mountpoint altroot
+
+	mountpoint="$1"
+	altroot=
+	case "${NO_ZFS:+set}" in
+	set) ;;
+	*)
+		altroot="$(zpool get -Ho value altroot "${ZPOOL}")"
+		;;
+	esac
+	case "${altroot:+set}" in
+	set)
+		echo "${mountpoint}" | sed "s,^${altroot},,"
+		;;
+	*)
+		echo "${mountpoint}"
+		;;
+	esac
+}
+
 # Create the filesystem for name at mnt: the ZFS dataset fs mounted there,
 # or, with fs none or NO_ZFS set, a directory, which may be there already if
 # it is empty.
@@ -78,7 +100,8 @@ createfs() {
 		if ! zfs create -p \
 			-o compression=on \
 			-o atime=off \
-			-o mountpoint="${cf_mnt:?}" "${cf_fs:?}"; then
+			-o mountpoint="$(remove_altroot "${cf_mnt:?}")" \
+			"${cf_fs:?}"; then
 			echo " fail"
 			err 1 "Failed to create FS ${cf_fs:?}"
 		fi
@@ -461,7 +484,7 @@ clonefs() {
 		*) zfs_to="${fs}/${name}" ;;
 		esac
 
-		zfs clone -o mountpoint=${mnt} \
+		zfs clone -o mountpoint="$(remove_altroot "${mnt}")" \
 			-o sync=disabled \
 			-o atime=off \
 			-o compression=off \
