@@ -89,6 +89,7 @@ TESTS=\
 	mktemp.sh \
 	mount_table.sh \
 	mounts_under.sh \
+	nohang.sh \
 	options-badorigin.sh \
 	options-overlays.sh \
 	options-smoke.sh \

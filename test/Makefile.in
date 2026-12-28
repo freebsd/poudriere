@@ -506,7 +506,7 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	locked_mkdir_waiters_kill.sh locks.sh \
 	locks_critical_section.sh locks_critical_section_nested.sh \
 	logging.sh make_test_dir.sh mapfile.sh mktemp.sh \
-	mount_table.sh mounts_under.sh options-badorigin.sh \
+	mount_table.sh mounts_under.sh nohang.sh options-badorigin.sh \
 	options-overlays.sh options-smoke.sh originspec.sh \
 	parallel_run.sh pipe_func.sh pipe_hold.sh pkg_version.sh \
 	pkgqueue_basic.sh pkgqueue_build_and_test.sh \
@@ -1346,6 +1346,13 @@ mount_table.sh.log: mount_table.sh
 mounts_under.sh.log: mounts_under.sh
 	@p='mounts_under.sh'; \
 	b='mounts_under.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+nohang.sh.log: nohang.sh
+	@p='nohang.sh'; \
+	b='nohang.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
