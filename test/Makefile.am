@@ -43,6 +43,7 @@ TESTS=\
 	locks.sh \
 	locks_critical_section.sh \
 	locks_critical_section_nested.sh \
+	locks_exit_handler.sh \
 	locked_mkdir.sh \
 	locked_mkdir_waiters.sh \
 	locked_mkdir_waiters_kill.sh \

@@ -6512,14 +6512,19 @@ slock_acquire() {
 	SLOCKS="${SLOCKS:+${SLOCKS} }${lockname}"
 }
 
+# Release a lock that this process holds.
+# Returns: 0.  It errs on any other lock, and in an exit handler, where err
+#   returns, leaves it as it is.
 _lock_release() {
 	[ $# -eq 2 ] || eargs _lock_release lockname lockpath
 	local lockname="$1"
 	local lockpath="$2"
 	local have_lock lock_pid mypid pid
 
-	hash_get have_lock "${lockname}" have_lock ||
-		err 1 "Releasing unheld lock ${lockname}"
+	if ! hash_get have_lock "${lockname:?}" have_lock; then
+		err 1 "Releasing unheld lock ${lockname:?}"
+		return 0
+	fi
 	if [ "${have_lock}" -eq 0 ]; then
 		err 1 "Release unheld lock (have_lock=0) ${lockname}"
 	fi
@@ -6538,8 +6543,13 @@ _lock_release() {
 		read pid < "${lockpath}.pid" || :
 		[ -n "${pid}" ] ||
 			err 1 "Pidfile is empty for ${lockpath}"
-		[ "${pid}" = "${mypid}" ] ||
-			err 1 "Releasing lock pid ${lock_pid} owns ${lockname}"
+		case "${pid-}" in
+		"${mypid:?}") ;;
+		*)
+			err 1 "Releasing lock pid ${lock_pid-} owns ${lockname:?}"
+			return 0
+			;;
+		esac
 		rmdir "${lockpath}" ||
 			err 1 "Held lock dir not found: ${lockpath}"
 	fi
