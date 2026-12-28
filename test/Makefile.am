@@ -86,6 +86,7 @@ TESTS=\
 	locks.sh \
 	locks_critical_section.sh \
 	locks_critical_section_nested.sh \
+	locks_exit_handler.sh \
 	logging.sh \
 	make_test_dir.sh \
 	mapfile.sh \

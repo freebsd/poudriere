@@ -3567,6 +3567,9 @@ slocked() {
 	done
 }
 
+# Release a lock that this process holds.
+# Returns: 0.  It errs on any other lock, and in an exit handler, where err
+#   returns, leaves it as it is.
 _lock_release() {
 	local -; set +x
 	[ $# -eq 2 ] || eargs _lock_release lockname lockpath
@@ -3574,8 +3577,10 @@ _lock_release() {
 	local lockpath="$2"
 	local have_lock lock_pid mypid pid
 
-	hash_get have_lock "${lockname}" have_lock ||
-		err 1 "Releasing unheld lock ${lockname}"
+	if ! hash_get have_lock "${lockname:?}" have_lock; then
+		err 1 "Releasing unheld lock ${lockname:?}"
+		return 0
+	fi
 	if [ "${have_lock}" -eq 0 ]; then
 		err 1 "Release unheld lock (have_lock=0) ${lockname}"
 	fi
@@ -3604,6 +3609,7 @@ _lock_release() {
 		"${mypid}") ;;
 		*)
 			err 1 "Releasing lock pid ${lock_pid} owns ${lockname}"
+			return 0
 			;;
 		esac
 		if [ ! -d "${lockpath:?}" ]; then
