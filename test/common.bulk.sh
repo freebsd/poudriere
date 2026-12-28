@@ -467,6 +467,18 @@ do_poudriere() {
 	    ${verbose:+"${verbose}"} "$@"
 }
 
+# Take down the jails and mounts that a failed test left.  A run that ends as it
+# should leaves no MASTERMNTROOT.  For a test's test_cleanup.
+# Expects: MASTERMNTROOT, from _mastermnt; hooks that let jail -k finish
+leftover_jail_cleanup() {
+	[ $# -eq 0 ] || eargs leftover_jail_cleanup
+
+	if [ -e "${MASTERMNTROOT:?}" ]; then
+		do_poudriere jail -k -j "${JAILNAME:?}" -p "${PTNAME:?}" \
+		    -z "${SETNAME:?}" || :
+	fi
+}
+
 do_bulk() {
 	local verbose n
 	local -;set -v

@@ -113,6 +113,7 @@ JAIL_TESTS= \
 	bulk-flavor-specific-dep-and-specific-listed.sh \
 	bulk-flavor-specific-dep-nonexistent.sh \
 	bulk-flavor-specific-dep.sh \
+	leftover_jail_cleanup.sh \
 	bulk-ignore-and-skipped.sh \
 	bulk-ignore-dep-skipped.sh \
 	bulk-ignore-listed-dep.sh \

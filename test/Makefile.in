@@ -535,6 +535,7 @@ JAIL_TESTS = \
 	bulk-flavor-specific-dep-and-specific-listed.sh \
 	bulk-flavor-specific-dep-nonexistent.sh \
 	bulk-flavor-specific-dep.sh \
+	leftover_jail_cleanup.sh \
 	bulk-ignore-and-skipped.sh \
 	bulk-ignore-dep-skipped.sh \
 	bulk-ignore-listed-dep.sh \
@@ -1425,6 +1426,13 @@ bulk-flavor-specific-dep-nonexistent.sh.log: bulk-flavor-specific-dep-nonexisten
 bulk-flavor-specific-dep.sh.log: bulk-flavor-specific-dep.sh
 	@p='bulk-flavor-specific-dep.sh'; \
 	b='bulk-flavor-specific-dep.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+leftover_jail_cleanup.sh.log: leftover_jail_cleanup.sh
+	@p='leftover_jail_cleanup.sh'; \
+	b='leftover_jail_cleanup.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
