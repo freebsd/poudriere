@@ -57,6 +57,7 @@ TESTS=\
 	err_catch.sh \
 	err_catch_framework.sh \
 	err_pipe_delayed.sh \
+	get_data_dir.sh \
 	getpid.sh \
 	getvar.sh \
 	git_get_hash_and_dirty.sh \

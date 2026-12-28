@@ -11019,6 +11019,8 @@ esac
 if [ -e "${BASEFS}" ]; then
 	BASEFS=$(realpath "${BASEFS}")
 fi
+# get_data_dir calls remove_altroot.
+. "${SCRIPTPREFIX:?}/include/fs.sh"
 POUDRIERE_DATA="$(get_data_dir)"
 if [ -e "${POUDRIERE_DATA}" ]; then
 	POUDRIERE_DATA=$(realpath "${POUDRIERE_DATA}")
@@ -11316,7 +11318,6 @@ EPOCH_START=$(clock -epoch)
 . ${SCRIPTPREFIX:?}/include/parallel.sh
 . ${SCRIPTPREFIX:?}/include/shared_hash.sh
 . ${SCRIPTPREFIX:?}/include/cache.sh
-. ${SCRIPTPREFIX:?}/include/fs.sh
 . ${SCRIPTPREFIX:?}/include/pkg.sh
 . ${SCRIPTPREFIX:?}/include/pkgqueue.sh
 
