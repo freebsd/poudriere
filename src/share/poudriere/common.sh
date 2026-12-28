@@ -1689,6 +1689,12 @@ porttree_exists() {
 	return 1
 }
 
+# Print the data directory.  On a first start, make it: with ZFS, the
+# datasets; with NO_ZFS, the directory.
+# Returns: nonzero when a dataset above the top one cannot be made, or when
+#   zfs get fails for a data dataset found by name; with errexit on, also
+#   when any other step fails.  With errexit off, another zfs create or a
+#   mkdir that fails is not seen: BASEFS/data is printed, and 0 returned.
 get_data_dir() {
 	local data
 	if [ -n "${POUDRIERE_DATA}" ]; then
@@ -1711,6 +1717,7 @@ get_data_dir() {
 			zfs get -H -o value mountpoint ${ZPOOL}${ZROOTFS}/data
 			return
 		fi
+		zfs_create_parents_unmounted "${ZPOOL:?}${ZROOTFS?}" || return
 		# Set properties on top dataset and let underlying ones inherit them
 		# Explicitly set properties for values diverging from top dataset
 		zfs create -o atime=off \
@@ -8933,7 +8940,10 @@ esac
 if [ -e "${BASEFS}" ]; then
 	BASEFS=$(realpath "${BASEFS}")
 fi
-POUDRIERE_DATA="$(get_data_dir)"
+# get_data_dir calls zfs_create_parents_unmounted.
+. "${SCRIPTPREFIX:?}/include/fs.sh"
+POUDRIERE_DATA="$(get_data_dir)" ||
+    err 1 "Unable to set up the data directory for BASEFS=${BASEFS:?}"
 if [ -e "${POUDRIERE_DATA}" ]; then
 	POUDRIERE_DATA=$(realpath "${POUDRIERE_DATA}")
 fi
@@ -9186,7 +9196,6 @@ EPOCH_START=$(clock -epoch)
 . ${SCRIPTPREFIX}/include/parallel.sh
 . ${SCRIPTPREFIX}/include/shared_hash.sh
 . ${SCRIPTPREFIX}/include/cache.sh
-. ${SCRIPTPREFIX}/include/fs.sh
 . ${SCRIPTPREFIX}/include/pkg.sh
 . ${SCRIPTPREFIX}/include/pkgqueue.sh
 

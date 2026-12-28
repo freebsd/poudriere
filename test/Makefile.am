@@ -27,6 +27,7 @@ TESTS=\
 	display.sh \
 	do_clone.sh \
 	encode_args.sh \
+	get_data_dir.sh \
 	getpid.sh \
 	getvar.sh \
 	gsub.sh \
