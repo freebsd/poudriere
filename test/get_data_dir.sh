@@ -114,4 +114,38 @@ test_first_start_altroot_not_above() {
 	test_cleanup
 }
 
+# Nothing is there above ZROOTFS: it is made, and not mounted.  The first start
+# runs in a subshell, so the stubs do not outlive it.
+add_test_function test_first_start_no_parent
+# shellcheck disable=SC2034,SC2329 # get_data_dir reads and calls these
+_first_start_no_parent() (
+	zfs() {
+		set -- "$*"
+		case "${1:?}" in
+		"create "*" canmount=off "*) echo "made ${1##* }" >&2 ;;
+		"create "*) echo "mounted ${1##* }" >&2 ;;
+		*) return 1 ;;
+		esac
+	}
+	zpool() {
+		echo -
+	}
+	NO_ZFS=
+	ZPOOL=tank
+	ZROOTFS=/usr/local/poudriere
+	BASEFS=/base
+	POUDRIERE_DATA=
+	get_data_dir 2>&1
+)
+test_first_start_no_parent() {
+	local tfsnp_out
+
+	tfsnp_out="$(_first_start_no_parent)"
+	assert 0 "$?" "the first start"
+	assert_case "made tank/usr
+made tank/usr/local
+mounted tank/usr/local/poudriere
+mounted *" "${tfsnp_out?}" "what is above the top dataset must be made, not mounted"
+}
+
 run_test_functions
