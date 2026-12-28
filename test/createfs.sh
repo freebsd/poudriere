@@ -99,6 +99,72 @@ test_createfs_result_zfs() {
 	rm -rf "${tcrz_dir:?}"
 }
 
+# zfs(8) for a pool that has the datasets in DIR/datasets: list finds one, and
+# create -p adds one and each missing above it.  Those that zfs would mount go
+# to DIR/mounted.
+_fake_zfs() {
+	local fz_fs fz_parent
+
+	for fz_fs in "$@"; do :; done
+	case "${1:?}" in
+	list) grep -q -x -F "${fz_fs:?}" "${DIR:?}/datasets" ;;
+	create)
+		fz_parent="${fz_fs%/*}"
+		until grep -q -x -F "${fz_parent:?}" "${DIR:?}/datasets"; do
+			echo "${fz_parent:?}" >> "${DIR:?}/datasets"
+			echo "${fz_parent:?}" >> "${DIR:?}/mounted"
+			fz_parent="${fz_parent%/*}"
+		done
+		echo "${fz_fs:?}" >> "${DIR:?}/datasets"
+		case "$*" in
+		*" canmount=off "*) ;;
+		*) echo "${fz_fs:?}" >> "${DIR:?}/mounted" ;;
+		esac
+		;;
+	esac
+}
+
+# zfs_create_parents_unmounted makes what is missing above a dataset once,
+# mounts none of it, and stops at one it cannot make.  The stubs run in a
+# subshell, so they do not outlive it.
+_zfs_create_parents_unmounted() (
+	# shellcheck disable=SC2329 # stub called by zfs_create_parents_unmounted
+	zfs() {
+		_fake_zfs "$@"
+	}
+	zfs_create_parents_unmounted "${1:?}"
+)
+_zfs_create_parents_unmounted_fails() (
+	# shellcheck disable=SC2329 # stub called by zfs_create_parents_unmounted
+	zfs() {
+		case "${1:?}" in
+		list) return 1 ;;
+		esac
+		shift $(($# - 1))
+		echo "${1:?}"
+		return 3
+	}
+	zfs_create_parents_unmounted pool/a/b/c
+)
+test_zfs_create_parents_unmounted() {
+	local DIR
+
+	assert_true make_test_dir createfs DIR
+	printf '%s\n' pool pool/usr > "${DIR:?}/datasets"
+	assert 0 "$?" "write the datasets"
+	assert_true _zfs_create_parents_unmounted pool/usr/local/poudriere
+	assert_true _zfs_create_parents_unmounted pool/usr/local/poudriere
+	assert_true _zfs_create_parents_unmounted pool/poudriere
+	assert_file - "${DIR:?}/datasets" <<-EOF
+	pool
+	pool/usr
+	pool/usr/local
+	EOF
+	assert_false [ -e "${DIR:?}/mounted" ]
+	assert_out 3 pool/a _zfs_create_parents_unmounted_fails
+	rm -rf "${DIR:?}"
+}
+
 # destroyfs_created removes what a create put at the mount point and keeps what
 # was there before, by createfs's result, and looks no dataset up by the
 # mount point.  zfs_getfs answers with a dataset createfs did not make, so a
@@ -169,4 +235,5 @@ test_createfs_path_kept
 test_createfs_zfs_mountpoint
 test_createfs_result_dir
 test_createfs_result_zfs
+test_zfs_create_parents_unmounted
 test_destroyfs_created

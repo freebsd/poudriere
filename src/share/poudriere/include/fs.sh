@@ -23,6 +23,24 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+# Make each dataset missing above fs, and do not mount it: it would be mounted
+# where it inherits, and can hide a directory, such as /usr/local.
+# Returns: zfs's status when it cannot make one.
+zfs_create_parents_unmounted() {
+	[ $# -eq 1 ] || eargs zfs_create_parents_unmounted fs
+	local zcpu_parent="${1%/*}"
+
+	case "${zcpu_parent:?}" in
+	*/*) ;;
+	*) return 0 ;;
+	esac
+	if ! zfs list -t filesystem "${zcpu_parent:?}" >/dev/null 2>&1; then
+		zfs_create_parents_unmounted "${zcpu_parent:?}" || return
+		# -p: another start may have made it by now.
+		zfs create -p -o canmount=off "${zcpu_parent:?}"
+	fi
+}
+
 # Create the filesystem for name at mnt: the ZFS dataset fs mounted there,
 # or, with fs none or NO_ZFS set, a directory, which may be there already if
 # it is empty.
