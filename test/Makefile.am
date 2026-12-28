@@ -31,6 +31,7 @@ TESTS=\
 	builtins-cut.sh \
 	builtins-mv.sh \
 	builtins-paste.sh \
+	builtins-rm.sh \
 	builtins-sed.sh \
 	builtins-tr.sh \
 	builtins-wc.sh \
