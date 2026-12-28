@@ -1329,6 +1329,9 @@ exit_handler() {
 	SUPPRESS_INT=1
 	trap '' HUP
 	unset IFS
+	# The function the run ended in may have globs off: run_hook finds
+	# plugins with a glob.
+	set +f
 
 	if ! type parallel_shutdown >/dev/null 2>&1; then
 		parallel_shutdown() { :; }
