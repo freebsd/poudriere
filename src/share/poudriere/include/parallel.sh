@@ -1130,6 +1130,9 @@ _trap_pre_handler() {
 	set +e
 	trap '' PIPE INT INFO HUP TERM
 	SUPPRESS_INT=1
+	# _err reads it, to let the exit handlers finish.
+	# shellcheck disable=SC2034
+	IN_EXIT_HANDLER=1
 	redirect_to_real_tty exec
 	case "$-" in
 	*x*) _trap_x=x ;;
@@ -1216,8 +1219,6 @@ exit_return() {
 	local ret="$?"
 	local -
 
-	# shellcheck disable=SC2034
-	IN_EXIT_HANDLER=1
 	trap - EXIT
 
 	case "${SHFLAGS-$-}${_trap_x-}${SETX_EXIT:-0}" in

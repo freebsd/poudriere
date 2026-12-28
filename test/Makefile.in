@@ -496,21 +496,21 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	display.sh dirname.sh dirempty.sh dirempty_unreadable.sh \
 	dirwatch.sh distclean-badorigin.sh distclean-overlays.sh \
 	distclean-smoke.sh do_clone.sh encode_args.sh err.sh \
-	err_catch.sh err_catch_framework.sh err_pipe_delayed.sh \
-	for_each_build.sh fp_hit.sh get_data_dir.sh getpid.sh \
-	getvar.sh git_get_hash_and_dirty.sh git_tree_dirty.sh \
-	globmatch.sh gsub.sh gsub_all.sh hash_basic.sh hash_stack.sh \
-	in_dir.sh is_mount_name.sh is_mount_name_nullfs.sh \
-	jail_runs.sh jobctl_notty.sh jobs.sh list.sh locked_mkdir.sh \
-	locked_mkdir_sigquit.sh locked_mkdir_waiters.sh \
-	locked_mkdir_waiters_all_lose.sh locked_mkdir_waiters_kill.sh \
-	locks.sh locks_critical_section.sh \
-	locks_critical_section_nested.sh locks_exit_handler.sh \
-	logging.sh make_test_dir.sh mapfile.sh mktemp.sh \
-	mount_table.sh mounts_under.sh nohang.sh options-badorigin.sh \
-	options-overlays.sh options-smoke.sh originspec.sh \
-	parallel_run.sh pipe_func.sh pipe_hold.sh pkg_version.sh \
-	pkgqueue_basic.sh pkgqueue_build_and_test.sh \
+	err_catch.sh err_catch_framework.sh err_exit_handler.sh \
+	err_pipe_delayed.sh for_each_build.sh fp_hit.sh \
+	get_data_dir.sh getpid.sh getvar.sh git_get_hash_and_dirty.sh \
+	git_tree_dirty.sh globmatch.sh gsub.sh gsub_all.sh \
+	hash_basic.sh hash_stack.sh in_dir.sh is_mount_name.sh \
+	is_mount_name_nullfs.sh jail_runs.sh jobctl_notty.sh jobs.sh \
+	list.sh locked_mkdir.sh locked_mkdir_sigquit.sh \
+	locked_mkdir_waiters.sh locked_mkdir_waiters_all_lose.sh \
+	locked_mkdir_waiters_kill.sh locks.sh \
+	locks_critical_section.sh locks_critical_section_nested.sh \
+	locks_exit_handler.sh logging.sh make_test_dir.sh mapfile.sh \
+	mktemp.sh mount_table.sh mounts_under.sh nohang.sh \
+	options-badorigin.sh options-overlays.sh options-smoke.sh \
+	originspec.sh parallel_run.sh pipe_func.sh pipe_hold.sh \
+	pkg_version.sh pkgqueue_basic.sh pkgqueue_build_and_test.sh \
 	pkgqueue_failure_cleanup.sh \
 	pkgqueue_find_all_pool_references.sh pkgqueue_get_next_race.sh \
 	pkgqueue_mutually_exclusive.sh pkgqueue_prioritize.sh \
@@ -629,6 +629,7 @@ JAIL_TESTS = \
 	bulk-overlay-all.sh \
 	bulk-overlay-specific.sh \
 	bulk-skipped-and-needed-dep.sh \
+	bulk-stop-hook-fails.sh \
 	bulk-subpackage-dependency-queue.sh \
 	create-cleanup.sh \
 	distclean-badorigin.sh \
@@ -1132,6 +1133,13 @@ err_catch.sh.log: err_catch.sh
 err_catch_framework.sh.log: err_catch_framework.sh
 	@p='err_catch_framework.sh'; \
 	b='err_catch_framework.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+err_exit_handler.sh.log: err_exit_handler.sh
+	@p='err_exit_handler.sh'; \
+	b='err_exit_handler.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
@@ -2546,6 +2554,13 @@ bulk-overlay-specific.sh.log: bulk-overlay-specific.sh
 bulk-skipped-and-needed-dep.sh.log: bulk-skipped-and-needed-dep.sh
 	@p='bulk-skipped-and-needed-dep.sh'; \
 	b='bulk-skipped-and-needed-dep.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+bulk-stop-hook-fails.sh.log: bulk-stop-hook-fails.sh
+	@p='bulk-stop-hook-fails.sh'; \
+	b='bulk-stop-hook-fails.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

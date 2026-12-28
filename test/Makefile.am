@@ -58,6 +58,7 @@ TESTS=\
 	err.sh \
 	err_catch.sh \
 	err_catch_framework.sh \
+	err_exit_handler.sh \
 	err_pipe_delayed.sh \
 	for_each_build.sh \
 	fp_hit.sh \
@@ -263,6 +264,7 @@ JAIL_TESTS= \
 	bulk-overlay-all.sh \
 	bulk-overlay-specific.sh \
 	bulk-skipped-and-needed-dep.sh \
+	bulk-stop-hook-fails.sh \
 	bulk-subpackage-dependency-queue.sh \
 	create-cleanup.sh \
 	distclean-badorigin.sh \

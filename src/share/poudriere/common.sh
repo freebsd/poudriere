@@ -184,6 +184,14 @@ _err() {
 			;;
 		esac
 		echo "err: Recursive error detected: ${msg}" >&2 || :
+		# Something called below, such as bset, may err: do not call
+		# it again.  An exit handler goes on after either error.
+		case "${IN_EXIT_HANDLER:-0}" in
+		1)
+			EXIT_STATUS="${exit_status:?}"
+			return 0
+			;;
+		esac
 		exit "${exit_status}"
 	fi
 	case "${SHFLAGS}" in
