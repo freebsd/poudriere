@@ -26,13 +26,16 @@ test_cleanup() {
 # Load common.sh for a pool with no datasets and this altroot, - for none, and
 # assert the mountpoint it gives the top dataset, for the BASEFS below, and
 # the message it prints before that; for an empty mountpoint, assert the
-# message, and that it ends there and makes no dataset.
+# message, and that it ends there and makes no dataset.  top, where given, is
+# the mountpoint of a top dataset that is there already, which must be used as
+# it is, or refused where zfs refuses to make one.
 _assert_first_start() {
-	[ $# -eq 2 ] || [ $# -eq 3 ] ||
-	    eargs _assert_first_start altroot mountpoint '[message]'
+	[ $# -eq 2 ] || [ $# -eq 3 ] || [ $# -eq 4 ] ||
+	    eargs _assert_first_start altroot mountpoint '[message [top]]'
 	local afs_altroot="${1:?}"
 	local afs_mountpoint="${2?}"
 	local afs_message="${3-}"
+	local afs_top="${4-}"
 	local afs_out afs_ret
 
 	assert_true mkdir -p "${DIR:?}/etc/poudriere.d"
@@ -47,7 +50,8 @@ _assert_first_start() {
 		# The child shell expands the script's variables.
 		# shellcheck disable=SC2016
 		SCRIPTNAME=get_data_dir POUDRIERE_ETC="${DIR:?}/etc" \
-		    FAKE_ALTROOT="${afs_altroot:?}" "${SH:?}" -c '
+		    FAKE_ALTROOT="${afs_altroot:?}" FAKE_TOP="${afs_top?}" \
+		    "${SH:?}" -c '
 			lsvfs() { :; }
 			zpool() {
 				case "${1:?}" in
@@ -56,9 +60,28 @@ _assert_first_start() {
 				esac
 			}
 			zfs() {
-				case "${1:?}" in
-				create) echo "zfs $*" >&2 ;;
-				get) return 1 ;;
+				case "$*" in
+				"get "*" tank/poudriere")
+					case "${FAKE_TOP?}" in
+					""|refused) return 1 ;;
+					*) echo "${FAKE_TOP:?}" ;;
+					esac
+					;;
+				"get "*) return 1 ;;
+				"create "*" tank/poudriere")
+					case "${FAKE_TOP?}" in
+					"") echo "zfs $*" >&2 ;;
+					refused)
+						echo "permission denied" >&2
+						return 1
+						;;
+					*)
+						echo "dataset already exists" >&2
+						return 1
+						;;
+					esac
+					;;
+				"create "*) echo "zfs $*" >&2 ;;
 				esac
 			}
 			. "${SCRIPTPREFIX:?}/common.sh" || exit
@@ -78,6 +101,15 @@ _assert_first_start() {
 		;;
 	esac
 	assert 0 "${afs_ret:?}" "common.sh must load: ${afs_out?}"
+	case "${afs_top:+set}" in
+	set)
+		assert 0 "$(echo "${afs_out?}" | grep -c "already exists")" \
+		    "the top dataset must be used as it is: ${afs_out?}"
+		assert_case "*zfs create * tank/poudriere/data*" \
+		    "${afs_out?}" "data must be made below it"
+		return 0
+		;;
+	esac
 	assert_case "*${afs_message?}*zfs create * mountpoint=${afs_mountpoint:?} tank/poudriere*" \
 	    "${afs_out?}" "the top dataset must be made at BASEFS"
 }
@@ -146,6 +178,31 @@ test_first_start_no_parent() {
 made tank/usr/local
 mounted tank/usr/local/poudriere
 mounted *" "${tfsnp_out?}" "what is above the top dataset must be made, not mounted"
+}
+
+# The top dataset was made by hand, on a pool with mountpoint=none: data would
+# inherit that.
+add_test_function test_first_start_top_without_mountpoint
+test_first_start_top_without_mountpoint() {
+	assert_true make_test_dir get_data_dir DIR
+	_assert_first_start - "" \
+	    "zfs set mountpoint=${DIR:?}/alt/poudriere tank/poudriere" none
+	test_cleanup
+}
+
+# The top dataset was made by hand, with a mountpoint.
+add_test_function test_first_start_top_by_hand
+test_first_start_top_by_hand() {
+	assert_true make_test_dir get_data_dir DIR
+	_assert_first_start - /tank/poudriere "" /tank/poudriere
+	test_cleanup
+}
+
+add_test_function test_first_start_top_refused
+test_first_start_top_refused() {
+	assert_true make_test_dir get_data_dir DIR
+	_assert_first_start - "" "permission denied" refused
+	test_cleanup
 }
 
 run_test_functions
