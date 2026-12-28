@@ -2442,8 +2442,14 @@ porttree_exists() {
 	return 1
 }
 
+# Print the data directory.  On a first start, make it: with ZFS, the
+# datasets; with NO_ZFS, the directory.
+# Returns: nonzero when remove_altroot refuses BASEFS, with no dataset made,
+#   or when zfs get fails for a data dataset found by name; with errexit on,
+#   also when any other step fails.  With errexit off, a zfs create or mkdir
+#   that fails is not seen: BASEFS/data is printed, and 0 returned.
 get_data_dir() {
-	local data
+	local data gdd_mountpoint
 	if [ -n "${POUDRIERE_DATA}" ]; then
 		echo ${POUDRIERE_DATA}
 		return
@@ -2464,11 +2470,12 @@ get_data_dir() {
 			zfs get -H -o value mountpoint ${ZPOOL}${ZROOTFS}/data
 			return
 		fi
+		gdd_mountpoint="$(remove_altroot "${BASEFS:?}")" || return
 		# Set properties on top dataset and let underlying ones inherit them
 		# Explicitly set properties for values diverging from top dataset
 		zfs create -o atime=off \
 			-o compression=on \
-			-o mountpoint="$(remove_altroot "${BASEFS}")" \
+			-o mountpoint="${gdd_mountpoint:?}" \
 			${ZPOOL}${ZROOTFS}
 		zfs create ${ZPOOL}${ZROOTFS}/jails
 		zfs create ${ZPOOL}${ZROOTFS}/ports
@@ -11021,7 +11028,8 @@ if [ -e "${BASEFS}" ]; then
 fi
 # get_data_dir calls remove_altroot.
 . "${SCRIPTPREFIX:?}/include/fs.sh"
-POUDRIERE_DATA="$(get_data_dir)"
+POUDRIERE_DATA="$(get_data_dir)" ||
+    err 1 "Unable to set up the data directory for BASEFS=${BASEFS:?}"
 if [ -e "${POUDRIERE_DATA}" ]; then
 	POUDRIERE_DATA=$(realpath "${POUDRIERE_DATA}")
 fi

@@ -24,12 +24,16 @@ test_cleanup() {
 }
 
 # Load common.sh for a pool with no datasets and this altroot, - for none, and
-# assert the mountpoint it gives the top dataset, for the BASEFS below.
+# assert the mountpoint it gives the top dataset, for the BASEFS below, and
+# the message it prints before that; for an empty mountpoint, assert the
+# message, and that it ends there and makes no dataset.
 _assert_first_start() {
-	[ $# -eq 2 ] || eargs _assert_first_start altroot mountpoint
+	[ $# -eq 2 ] || [ $# -eq 3 ] ||
+	    eargs _assert_first_start altroot mountpoint '[message]'
 	local afs_altroot="${1:?}"
-	local afs_mountpoint="${2:?}"
-	local afs_out
+	local afs_mountpoint="${2?}"
+	local afs_message="${3-}"
+	local afs_out afs_ret
 
 	assert_true mkdir -p "${DIR:?}/etc/poudriere.d"
 	cat > "${DIR:?}/etc/poudriere.d/poudriere.conf" <<-EOF
@@ -60,8 +64,21 @@ _assert_first_start() {
 			. "${SCRIPTPREFIX:?}/common.sh" || exit
 			rm -rf "${POUDRIERE_TMPDIR:?}"' 2>&1
 	)"
-	assert 0 "$?" "common.sh must load: ${afs_out?}"
-	assert_case "*zfs create * mountpoint=${afs_mountpoint:?} tank/poudriere*" \
+	afs_ret="$?"
+	# assert_case logs it, and runtest.sh fails a log with "Error:" in it.
+	gsub "${afs_out?}" "Error:" "ExpectedError:" afs_out
+	assert 0 "$?" "gsub"
+	case "${afs_mountpoint:+set}" in
+	"")
+		assert 1 "${afs_ret:?}" "common.sh must end: ${afs_out?}"
+		assert_case "*${afs_message:?}*" "${afs_out?}"
+		assert 0 "$(echo "${afs_out?}" | grep -c "zfs create")" \
+		    "no dataset may be made: ${afs_out?}"
+		return 0
+		;;
+	esac
+	assert 0 "${afs_ret:?}" "common.sh must load: ${afs_out?}"
+	assert_case "*${afs_message?}*zfs create * mountpoint=${afs_mountpoint:?} tank/poudriere*" \
 	    "${afs_out?}" "the top dataset must be made at BASEFS"
 }
 
@@ -76,6 +93,24 @@ add_test_function test_first_start_altroot
 test_first_start_altroot() {
 	assert_true make_test_dir get_data_dir DIR
 	_assert_first_start "${DIR:?}/alt" /poudriere
+	test_cleanup
+}
+
+# The first start is without errexit, as for poudriere jail and ports.
+add_test_function test_first_start_altroot_is_basefs
+test_first_start_altroot_is_basefs() {
+	assert_true make_test_dir get_data_dir DIR
+	_assert_first_start "${DIR:?}/alt/poudriere" "" \
+	    "is the altroot of pool tank"
+	test_cleanup
+}
+
+# BASEFS is below neither altroot: zfs takes "/" as none.
+add_test_function test_first_start_altroot_not_above
+test_first_start_altroot_not_above() {
+	assert_true make_test_dir get_data_dir DIR
+	_assert_first_start / "${DIR:?}/alt/poudriere"
+	_assert_first_start "${DIR:?}/al" "${DIR:?}/alt/poudriere"
 	test_cleanup
 }
 

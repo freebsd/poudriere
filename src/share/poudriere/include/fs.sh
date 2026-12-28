@@ -23,6 +23,12 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
+# Print mountpoint without the pool's altroot, to give to zfs: it puts the
+# altroot in front again, but takes "/" as none.
+# Returns: when zpool get fails, with errexit on, its status and nothing
+#   printed; with errexit off, 0 and mountpoint whole.  It errs when
+#   mountpoint is the altroot itself: zfs would need "/", and mount it over
+#   the root when the pool is next imported without the altroot.
 remove_altroot() {
 	[ $# -eq 1 ] || eargs remove_altroot mountpoint
 	local mountpoint altroot
@@ -35,9 +41,12 @@ remove_altroot() {
 		altroot="$(zpool get -Ho value altroot "${ZPOOL}")"
 		;;
 	esac
-	case "${altroot:+set}" in
-	set)
-		echo "${mountpoint}" | sed "s,^${altroot},,"
+	case "${mountpoint:?}" in
+	"${altroot%/}"|"${altroot%/}/")
+		err 1 "${mountpoint:?} is the altroot of pool ${ZPOOL:?}: use a path below it"
+		;;
+	"${altroot%/}/"*)
+		echo "/${mountpoint#"${altroot%/}/"}"
 		;;
 	*)
 		echo "${mountpoint}"
