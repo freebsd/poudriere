@@ -1,0 +1,54 @@
+From: Bryan Drewery <bryan@shatow.net>
+Date: Mon, 28 Dec 2026 10:45:25 -0800
+Subject: [PATCH] sh: Free the job of a command whose redirection fails
+
+Since 67b68f246 the shell makes the redirections of a command it vforks.
+When one fails, the job made for the command stays in use with no
+process, and a later wait without arguments returns 128 instead of 0.
+
+---
+diff --git external/sh/eval.c external/sh/eval.c
+index 0eecd5b65c..198e4001e3 100644
+--- external/sh/eval.c
++++ external/sh/eval.c
+@@ -996,6 +996,7 @@ redirected_vforkexecshell(struct job *jp, union node *redir, char **argv,
+ 		e = exception;
+ 		popredir();
+ 		if (e == EXERROR && in_redirect) {
++			freejob(jp);
+ 			FORCEINTON;
+ 			return false;
+ 		}
+diff --git external/sh/jobs.c external/sh/jobs.c
+index 84276843d2..10da82103f 100644
+--- external/sh/jobs.c
++++ external/sh/jobs.c
+@@ -123,7 +123,6 @@ static int ttyfd = -1;
+ #if JOBS
+ static void restartjob(struct job *);
+ #endif
+-static void freejob(struct job *);
+ static int waitcmdloop(struct job *);
+ static struct job *getjob_nonotfound(const char *);
+ static struct job *getjob(const char *);
+@@ -505,7 +504,7 @@ showjobs(int change, int mode)
+  * Mark a job structure as unused.
+  */
+ 
+-static void
++void
+ freejob(struct job *jp)
+ {
+ 	struct procstat *ps;
+diff --git external/sh/jobs.h external/sh/jobs.h
+index 149b85d7df..4524fb4fe2 100644
+--- external/sh/jobs.h
++++ external/sh/jobs.h
+@@ -51,6 +51,7 @@ extern int job_warning;		/* user was warned about stopped jobs */
+ void setjobctl(int);
+ void showjobs(int, int);
+ struct job *makejob(union node *, int);
++void freejob(struct job *);
+ pid_t forkshell(struct job *, union node *, int);
+ pid_t vforkexecshell(struct job *, char **, char **, const char *, int, int [2]);
+ int waitforjob(struct job *, int *);

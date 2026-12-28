@@ -131,6 +131,7 @@ TESTS=\
 	setup_traps.sh \
 	setvar.sh \
 	shash-basic.sh \
+	sh_vfork.sh \
 	shash-noclobber.sh \
 	shash-noclobber-piped.sh \
 	shash-race.sh \

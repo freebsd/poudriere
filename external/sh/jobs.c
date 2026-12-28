@@ -123,7 +123,6 @@ static int ttyfd = -1;
 #if JOBS
 static void restartjob(struct job *);
 #endif
-static void freejob(struct job *);
 static int waitcmdloop(struct job *);
 static struct job *getjob_nonotfound(const char *);
 static struct job *getjob(const char *);
@@ -505,7 +504,7 @@ showjobs(int change, int mode)
  * Mark a job structure as unused.
  */
 
-static void
+void
 freejob(struct job *jp)
 {
 	struct procstat *ps;

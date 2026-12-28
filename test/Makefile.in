@@ -520,8 +520,8 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	relpath_resolve.sh remove_many.sh remove_many_file.sh \
 	remove_many_pipe.sh required_env.sh rm_rf_below.sh \
 	run_to_file.sh setup_traps.sh setvar.sh shash-basic.sh \
-	shash-noclobber.sh shash-noclobber-piped.sh shash-race.sh \
-	shash-race-noclobber.sh shash-race-piped.sh \
+	sh_vfork.sh shash-noclobber.sh shash-noclobber-piped.sh \
+	shash-race.sh shash-race-noclobber.sh shash-race-piped.sh \
 	shash-race-piped-noclobber.sh shellcheck.sh \
 	skip_unless_root.sh slocked.sh stack.sh stripansi.sh \
 	test_contexts.sh test_contexts_expand.sh time_bounded_loop.sh \
@@ -1640,6 +1640,13 @@ setvar.sh.log: setvar.sh
 shash-basic.sh.log: shash-basic.sh
 	@p='shash-basic.sh'; \
 	b='shash-basic.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+sh_vfork.sh.log: sh_vfork.sh
+	@p='sh_vfork.sh'; \
+	b='sh_vfork.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

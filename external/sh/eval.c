@@ -996,6 +996,7 @@ redirected_vforkexecshell(struct job *jp, union node *redir, char **argv,
 		e = exception;
 		popredir();
 		if (e == EXERROR && in_redirect) {
+			freejob(jp);
 			FORCEINTON;
 			return false;
 		}
