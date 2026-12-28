@@ -84,7 +84,7 @@ delete_image() {
 	[ -z "${md}" ] || /sbin/mdconfig -d -u ${md#md}
 	[ -z "${zfs_zsnapshot}" ] || zfs destroy -r ${zfs_zsnapshot}
 
-	TMPFS_ALL=0 destroyfs ${WRKDIR} image || :
+	TMPFS_ALL=0 destroyfs ${WRKDIR:?} image || :
 }
 
 cleanup_image() {

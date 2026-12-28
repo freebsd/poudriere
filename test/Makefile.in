@@ -546,7 +546,8 @@ JAIL_TESTS = \
 	bulk-overlay-specific.sh \
 	bulk-skipped-and-needed-dep.sh \
 	bulk-subpackage-dependency-queue.sh \
-	create-cleanup.sh
+	create-cleanup.sh \
+	image-workdir-fails.sh
 
 run_env = env \
 	 abs_top_builddir="$(abs_top_builddir)" \
@@ -1508,6 +1509,13 @@ bulk-subpackage-dependency-queue.sh.log: bulk-subpackage-dependency-queue.sh
 create-cleanup.sh.log: create-cleanup.sh
 	@p='create-cleanup.sh'; \
 	b='create-cleanup.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+image-workdir-fails.sh.log: image-workdir-fails.sh
+	@p='image-workdir-fails.sh'; \
+	b='image-workdir-fails.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

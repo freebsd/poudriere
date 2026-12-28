@@ -124,7 +124,8 @@ JAIL_TESTS= \
 	bulk-overlay-specific.sh \
 	bulk-skipped-and-needed-dep.sh \
 	bulk-subpackage-dependency-queue.sh \
-	create-cleanup.sh
+	create-cleanup.sh \
+	image-workdir-fails.sh
 
 # Depend bulk tests on jail setup
 TESTS+=	prep.sh
