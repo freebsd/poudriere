@@ -65,6 +65,7 @@ __FBSDID("$FreeBSD: head/bin/rm/rm.c 326025 2017-11-20 19:49:47Z pfg $");
 #define main rmcmd
 #include "bltin/bltin.h"
 #include "helpers.h"
+#include "trap.h"
 extern volatile sig_atomic_t gotsig[NSIG];
 struct sigaction info_act, info_oact;
 #endif
@@ -247,8 +248,17 @@ rm_tree(char **argv)
 	}
 	while ((p = fts_read(fts)) != NULL) {
 #ifdef SHELL
-		if (int_pending() || gotsig[SIGINT] || gotsig[SIGTERM])
+		/*
+		 * Stop for a signal whose trap runs once this returns.  A
+		 * gotsig without pendingsig is from before the trap that is
+		 * running now, and its own trap waits for that one to end.
+		 */
+		if (int_pending() || (pendingsig != 0 &&
+		    (gotsig[SIGINT] || gotsig[SIGTERM]))) {
+			eval = 128 + (gotsig[SIGTERM] ? SIGTERM : SIGINT);
+			errno = 0;	/* fts_read() did not fail. */
 			break;
+		}
 #endif
 		switch (p->fts_info) {
 		case FTS_DNR:
