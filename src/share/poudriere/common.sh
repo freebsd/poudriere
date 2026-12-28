@@ -1690,13 +1690,15 @@ porttree_exists() {
 }
 
 # Print the data directory.  On a first start, make it: with ZFS, the
-# datasets; with NO_ZFS, the directory.
-# Returns: nonzero when a dataset above the top one cannot be made, or when
-#   zfs get fails for a data dataset found by name; with errexit on, also
-#   when any other step fails.  With errexit off, another zfs create or a
-#   mkdir that fails is not seen: BASEFS/data is printed, and 0 returned.
+# datasets; with NO_ZFS, the directory.  A top dataset that is there already
+# keeps its properties.
+# Returns: nonzero when the top dataset has no mountpoint, with no dataset
+#   made; when it, or one above it, cannot be made; or when zfs get fails for
+#   a data dataset found by name; with errexit on, also when any other step
+#   fails.  With errexit off, another zfs create or a mkdir that fails is not
+#   seen: BASEFS/data is printed, and 0 returned.
 get_data_dir() {
-	local data
+	local data gdd_top_mnt
 	if [ -n "${POUDRIERE_DATA}" ]; then
 		echo ${POUDRIERE_DATA}
 		return
@@ -1718,12 +1720,24 @@ get_data_dir() {
 			return
 		fi
 		zfs_create_parents_unmounted "${ZPOOL:?}${ZROOTFS?}" || return
-		# Set properties on top dataset and let underlying ones inherit them
-		# Explicitly set properties for values diverging from top dataset
-		zfs create -o atime=off \
-			-o compression=on \
-			-o mountpoint=${BASEFS} \
-			${ZPOOL}${ZROOTFS}
+		gdd_top_mnt="$(zfs get -H -o value mountpoint \
+		    "${ZPOOL:?}${ZROOTFS?}" 2>/dev/null)" || gdd_top_mnt=
+		case "${gdd_top_mnt?}" in
+		"")
+			# Set properties on top dataset and let underlying ones inherit them
+			# Explicitly set properties for values diverging from top dataset
+			zfs create -o atime=off \
+			    -o compression=on \
+			    -o mountpoint="${BASEFS:?}" \
+			    "${ZPOOL:?}${ZROOTFS?}" || return
+			;;
+		/*) ;;
+		*)
+			# data would inherit that, and have no directory.
+			msg_error "The dataset ${ZPOOL:?}${ZROOTFS?} has mountpoint=${gdd_top_mnt:?}: run 'zfs set mountpoint=${BASEFS:?} ${ZPOOL:?}${ZROOTFS?}'"
+			return 1
+			;;
+		esac
 		zfs create ${ZPOOL}${ZROOTFS}/jails
 		zfs create ${ZPOOL}${ZROOTFS}/ports
 		zfs create -o ${NS}:type=data ${ZPOOL}${ZROOTFS}/data
