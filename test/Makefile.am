@@ -270,6 +270,7 @@ JAIL_TESTS= \
 	options-badorigin.sh \
 	options-overlays.sh \
 	options-smoke.sh \
+	leftover_jail_cleanup.sh \
 	testport-all-flavors-failure.sh \
 	testport-build-after-bulk.sh \
 	testport-build-MOVED-default.sh \
