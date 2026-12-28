@@ -27,6 +27,7 @@ TESTS=\
 	display.sh \
 	do_clone.sh \
 	encode_args.sh \
+	err_exit_handler.sh \
 	for_each_build.sh \
 	get_data_dir.sh \
 	getpid.sh \
@@ -125,6 +126,7 @@ JAIL_TESTS= \
 	bulk-overlay-all.sh \
 	bulk-overlay-specific.sh \
 	bulk-skipped-and-needed-dep.sh \
+	bulk-stop-hook-fails.sh \
 	bulk-subpackage-dependency-queue.sh \
 	create-cleanup.sh \
 	image-workdir-fails.sh

@@ -88,6 +88,15 @@ not_for_os() {
 _err() {
 	if [ -n "${CRASHED:-}" ]; then
 		echo "err: Recursive error detected: $2" >&2 || :
+		# Something called below, such as bset, may err: do not call
+		# it again.  exit_handler goes on after either error, and exits
+		# with exit_status.
+		case "${ERRORS_ARE_FATAL:-1}" in
+		0)
+			exit_status="${1:?}"
+			return 0
+			;;
+		esac
 		exit "$1"
 	fi
 	case "${SHFLAGS}" in
@@ -1400,6 +1409,7 @@ exit_handler() {
 	if [ "${ERROR_VERBOSE}" -eq 1 ]; then
 		echo "Exiting with status ${exit_status}" >&2 || :
 	fi
+	exit "${exit_status:?}"
 }
 
 build_url() {
