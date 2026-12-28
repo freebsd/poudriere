@@ -47,6 +47,7 @@ TESTS=\
 	mapfile.sh \
 	mount_table.sh \
 	mounts_under.sh \
+	nohang.sh \
 	pkg_version.sh \
 	port_var_fetch.sh \
 	prefix_output.sh \
