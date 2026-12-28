@@ -1119,6 +1119,9 @@ setreturnstatus() {
 _trap_pre_handler() {
 	_ERET="$?"
 	unset IFS
+	# The function the process ended in may have globs off: run_hook finds
+	# plugins with a glob.
+	set +f
 	set +u
 	case "$-" in
 	*e*) ;;
