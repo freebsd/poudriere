@@ -165,6 +165,37 @@ test_zfs_create_parents_unmounted() {
 	rm -rf "${DIR:?}"
 }
 
+# createfs mounts nothing it makes above ZROOTFS, or above a dataset outside
+# it: that can hide a directory, such as /usr/local.
+# shellcheck disable=SC2034,SC2329 # createfs reads and calls these
+_createfs_parents() (
+	zfs() {
+		_fake_zfs "$@"
+	}
+	NO_ZFS=
+	ZPOOL=pool
+	ZROOTFS=/usr/local/poudriere
+	createfs test "${DIR:?}/mnt" "${1:?}"
+)
+test_createfs_parents() {
+	local DIR
+
+	assert_true make_test_dir createfs DIR
+	printf '%s\n' pool pool/usr > "${DIR:?}/datasets"
+	assert 0 "$?" "write the datasets"
+	assert_true _createfs_parents pool/usr/local/poudriere/jails/test
+	assert_file_unordered - "${DIR:?}/mounted" <<-EOF
+	pool/usr/local/poudriere
+	pool/usr/local/poudriere/jails
+	pool/usr/local/poudriere/jails/test
+	EOF
+	assert_true _createfs_parents pool/other/jails/test
+	assert_file - "${DIR:?}/mounted" <<-EOF
+	pool/other/jails/test
+	EOF
+	rm -rf "${DIR:?}"
+}
+
 # destroyfs_created removes what a create put at the mount point and keeps what
 # was there before, by createfs's result, and looks no dataset up by the
 # mount point.  zfs_getfs answers with a dataset createfs did not make, so a
@@ -236,4 +267,5 @@ test_createfs_zfs_mountpoint
 test_createfs_result_dir
 test_createfs_result_zfs
 test_zfs_create_parents_unmounted
+test_createfs_parents
 test_destroyfs_created

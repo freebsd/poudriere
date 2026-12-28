@@ -47,7 +47,8 @@ zfs_create_parents_unmounted() {
 # Returns: nonzero when _gsub_all or setvar fails; errs when it cannot
 #   make the directory or dataset, or the directory is not empty.
 # Runs in: main process
-# Changes: makes mnt or the dataset.  Once it succeeds, sets
+# Changes: makes mnt or the dataset, and each missing above that; it mounts
+#   none above ZROOTFS, or above fs outside it.  Once it succeeds, sets
 #   result_var_return, where given, to made_dir or made_dataset where it made
 #   that, found where something was at mnt already, and missing where the
 #   dataset was there and nothing was at mnt: zfs create -p succeeds and
@@ -58,7 +59,7 @@ createfs() {
 	local cf_name="${1:?}"
 	local cf_fs="${3?}"
 	local cf_result_var_return="${4-}"
-	local cf_mnt cf_result
+	local cf_mnt cf_result cf_top
 
 	_gsub_all "${2:?}" "//" "/" cf_mnt || return
 
@@ -93,7 +94,13 @@ createfs() {
 		else
 			cf_result=missing
 		fi
-		if ! zfs create -p \
+		# Mount the dataset at ZROOTFS: POUDRIERE_DATA can be in it.
+		case "${cf_fs:?}" in
+		"${ZPOOL-}${ZROOTFS-}/"*) cf_top="${ZPOOL:?}${ZROOTFS?}" ;;
+		*) cf_top="${cf_fs:?}" ;;
+		esac
+		if ! zfs_create_parents_unmounted "${cf_top:?}" ||
+		    ! zfs create -p \
 			-o compression=on \
 			-o atime=off \
 			-o mountpoint="${cf_mnt:?}" "${cf_fs:?}"; then
