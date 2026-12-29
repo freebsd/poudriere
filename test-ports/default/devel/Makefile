@@ -6,3 +6,5 @@ SUBDIR += libffi
 SUBDIR += libtextstyle
 SUBDIR += pkgconf
 SUBDIR += readline
+
+.include <bsd.port.subdir.mk>

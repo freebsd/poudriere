@@ -9,3 +9,5 @@ SUBDIR += poudriere-devel-dep-FOO
 #SUBDIR += poudriere-devel-dep-INVALID
 SUBDIR += yyyy
 SUBDIR += zzzz
+
+.include <bsd.port.subdir.mk>
