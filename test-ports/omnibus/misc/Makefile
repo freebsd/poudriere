@@ -8,3 +8,5 @@ SUBDIR += foo-flavor-double-DEPIGNORED
 SUBDIR += foop-IGNORED
 SUBDIR += foo-FLAVORS-unsorted
 SUBDIR += freebsd-release-manifests
+
+.include <bsd.port.subdir.mk>
