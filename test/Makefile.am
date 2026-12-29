@@ -59,6 +59,7 @@ TESTS=\
 	err_catch.sh \
 	err_catch_framework.sh \
 	err_pipe_delayed.sh \
+	for_each_build.sh \
 	fp_hit.sh \
 	get_data_dir.sh \
 	getpid.sh \

@@ -497,11 +497,11 @@ TESTS = adjust_timeout.sh alarm.sh array.sh build_jail_json.sh \
 	dirwatch.sh distclean-badorigin.sh distclean-overlays.sh \
 	distclean-smoke.sh do_clone.sh encode_args.sh err.sh \
 	err_catch.sh err_catch_framework.sh err_pipe_delayed.sh \
-	fp_hit.sh get_data_dir.sh getpid.sh getvar.sh \
-	git_get_hash_and_dirty.sh git_tree_dirty.sh globmatch.sh \
-	gsub.sh gsub_all.sh hash_basic.sh hash_stack.sh in_dir.sh \
-	is_mount_name.sh is_mount_name_nullfs.sh jail_runs.sh \
-	jobctl_notty.sh jobs.sh list.sh locked_mkdir.sh \
+	for_each_build.sh fp_hit.sh get_data_dir.sh getpid.sh \
+	getvar.sh git_get_hash_and_dirty.sh git_tree_dirty.sh \
+	globmatch.sh gsub.sh gsub_all.sh hash_basic.sh hash_stack.sh \
+	in_dir.sh is_mount_name.sh is_mount_name_nullfs.sh \
+	jail_runs.sh jobctl_notty.sh jobs.sh list.sh locked_mkdir.sh \
 	locked_mkdir_sigquit.sh locked_mkdir_waiters.sh \
 	locked_mkdir_waiters_all_lose.sh locked_mkdir_waiters_kill.sh \
 	locks.sh locks_critical_section.sh \
@@ -1136,6 +1136,13 @@ err_catch_framework.sh.log: err_catch_framework.sh
 err_pipe_delayed.sh.log: err_pipe_delayed.sh
 	@p='err_pipe_delayed.sh'; \
 	b='err_pipe_delayed.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+for_each_build.sh.log: for_each_build.sh
+	@p='for_each_build.sh'; \
+	b='for_each_build.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

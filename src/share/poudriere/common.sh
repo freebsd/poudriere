@@ -719,11 +719,17 @@ for_each_build() {
 	[ $# -eq 1 ] || eargs for_each_build action
 	local action="$1"
 	local MASTERNAME BUILDNAME buildname jailname ptname setname
-	local log_top ret
+	local log_top ret feb_setname
 
 	POUDRIERE_BUILD_TYPE="bulk" _log_path_top log_top
 	[ -d "${log_top:?}" ] || err 1 "Log path ${log_top} does not exist."
 	cd "${log_top:?}"
+
+	# -z 0 asks for the builds without a set.
+	case "${SETNAME-}" in
+	"0") feb_setname= ;;
+	*) feb_setname="${SETNAME-}" ;;
+	esac
 
 	found_jobs=0
 	ret=0
@@ -807,12 +813,12 @@ for_each_build() {
 			set)
 				if _bget setname setname; then
 					case "${setname}" in
-					"${SETNAME%0}") ;;
+					"${feb_setname?}") ;;
 					*) continue 2 ;;
 					esac
 				else
 					case "${MASTERNAME}" in
-					*"-${SETNAME%0}") ;;
+					*"-${feb_setname?}") ;;
 					*) continue 2 ;;
 					esac
 					continue
