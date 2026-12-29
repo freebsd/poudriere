@@ -78,6 +78,7 @@ TESTS=\
 	$(JAIL_TESTS)
 
 JAIL_TESTS= \
+	bulk-build-portbuild-user-jail-only.sh \
 	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-quick-crashed-builder-kill.sh \
 	bulk-build-quick-jail-stop-plugin.sh \

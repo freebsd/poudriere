@@ -2266,7 +2266,7 @@ enter_interactive() {
 	EOF
 
 	if [ "${PORTBUILD_USER}" != "root" ]; then
-		chown -R "${PORTBUILD_USER}" "${MASTERMNT}/wrkdirs"
+		chown -R "${PORTBUILD_UID:?}" "${MASTERMNT:?}/wrkdirs"
 	fi
 
 	if [ ${INTERACTIVE_MODE} -eq 1 ]; then
@@ -4570,7 +4570,7 @@ build_port() {
 		extract)
 			max_execution_time=${MAX_EXECUTION_TIME_EXTRACT}
 			if [ "${JUSER}" != "root" ]; then
-				chown -R ${JUSER} ${mnt}/wrkdirs
+				chown -R "${PORTBUILD_UID:?}" "${mnt:?}/wrkdirs"
 			fi
 			;;
 		configure)
@@ -4642,7 +4642,9 @@ build_port() {
 			${NULLMOUNT} \
 				"${PACKAGES}/.npkg/${pkgname}" \
 				${mnt}/.npkg
-			chown -R ${JUSER} ${mnt}/.npkg
+			if [ "${JUSER:?}" != "root" ]; then
+				chown -R "${PORTBUILD_UID:?}" "${mnt:?}/.npkg"
+			fi
 			:> "${mnt}/.npkg_mounted"
 
 			# Only set PKGENV during 'package' to prevent
