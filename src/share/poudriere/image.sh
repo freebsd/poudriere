@@ -467,6 +467,8 @@ WRKDIR="$(
 CLEANUP_HOOK=cleanup_image
 critical_end
 if [ "${TMPFS_IMAGE:-0}" -eq 1 -o "${TMPFS_ALL}" -eq 1 ]; then
+	# destroyfs unmounts it only with this.
+	TMPFS_ALL=1
 	mnt_tmpfs image "${WRKDIR:?}"
 fi
 _jget mnt ${JAILNAME} mnt || err 1 "Missing mnt metadata for jail"
