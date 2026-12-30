@@ -722,6 +722,19 @@ pkg_repo_meta_write() {
 			0)
 				echo "version = 2;" > "${dest:?}" ||
 				    err "${EX_IOERR:?}" "Failed to write ${dest:?}"
+				# XXX: Temporary workaround.  pkg 2.10.0 makes
+				# no file listing for a meta file that does not
+				# name filesdb.  Remove this once pkg falls back
+				# to its default names, as it does without -m.
+				case "${PKG_REPO_LIST_FILES:?}" in
+				yes)
+					{
+						echo "filesdb = \"files.db\";"
+						echo "filesdb_archive = \"filesdb\";"
+					} >> "${dest:?}" ||
+					    err "${EX_IOERR:?}" "Failed to write ${dest:?}"
+					;;
+				esac
 				have_meta=1
 				;;
 			esac

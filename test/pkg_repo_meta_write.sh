@@ -7,6 +7,7 @@ SHASH_VAR_PATH="${MASTERMNT}"
 DEST="${MASTERMNT}/pkgmeta"
 USER_META="${MASTERMNT}/user-meta.conf"
 HASH="0123456789abcdef0123456789abcdef01234567"
+PKG_REPO_LIST_FILES=no
 
 # No git hash and no user meta file: nothing to pass to pkg repo.
 assert_ret 1 pkg_repo_meta_write "${DEST}" ""
@@ -49,6 +50,22 @@ version = 2;
 
 extra {
   ports_top_git_hash = "${HASH}";
+  ports_top_checkout_unclean = "yes";
+}
+EOF
+
+# With PKG_REPO_LIST_FILES pkg is given its own names for the file listing.
+PKG_REPO_LIST_FILES=yes
+assert_ret 0 pkg_repo_meta_write "${DEST:?}" ""
+PKG_REPO_LIST_FILES=no
+cp "${DEST:?}" "${DEST:?}.have"
+assert_file - "${DEST:?}.have" <<-EOF
+version = 2;
+filesdb = "files.db";
+filesdb_archive = "filesdb";
+
+extra {
+  ports_top_git_hash = "${HASH:?}";
   ports_top_checkout_unclean = "yes";
 }
 EOF
