@@ -22,6 +22,7 @@ TESTS=\
 	calculate_duration.sh \
 	clonefs_status.sh \
 	createfs.sh \
+	critical_section_inherit.sh \
 	dirempty.sh \
 	dirempty_unreadable.sh \
 	display.sh \

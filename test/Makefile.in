@@ -481,12 +481,13 @@ XFAIL_TESTS = \
 
 # Depend bulk tests on jail setup
 TESTS = builtins.sh builtins-rm.sh cache.sh calculate_duration.sh \
-	clonefs_status.sh createfs.sh dirempty.sh \
-	dirempty_unreadable.sh display.sh do_clone.sh encode_args.sh \
-	err_exit_handler.sh for_each_build.sh get_data_dir.sh \
-	getpid.sh getvar.sh gsub.sh gsub_all.sh globmatch.sh \
-	hash_basic.sh is_mount_name.sh is_mount_name_nullfs.sh list.sh \
-	jobctl_notty.sh sh_vfork.sh locks.sh locks_critical_section.sh \
+	clonefs_status.sh createfs.sh critical_section_inherit.sh \
+	dirempty.sh dirempty_unreadable.sh display.sh do_clone.sh \
+	encode_args.sh err_exit_handler.sh for_each_build.sh \
+	get_data_dir.sh getpid.sh getvar.sh gsub.sh gsub_all.sh \
+	globmatch.sh hash_basic.sh is_mount_name.sh \
+	is_mount_name_nullfs.sh list.sh jobctl_notty.sh sh_vfork.sh \
+	locks.sh locks_critical_section.sh \
 	locks_critical_section_nested.sh locks_exit_handler.sh \
 	locked_mkdir.sh locked_mkdir_waiters.sh \
 	locked_mkdir_waiters_kill.sh locked_mkdir_waiters_all_lose.sh \
@@ -814,6 +815,13 @@ clonefs_status.sh.log: clonefs_status.sh
 createfs.sh.log: createfs.sh
 	@p='createfs.sh'; \
 	b='createfs.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+critical_section_inherit.sh.log: critical_section_inherit.sh
+	@p='critical_section_inherit.sh'; \
+	b='critical_section_inherit.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

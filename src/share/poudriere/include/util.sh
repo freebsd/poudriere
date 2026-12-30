@@ -381,6 +381,22 @@ critical_end() {
 		fi
 	done
 }
+
+# In a critical section, have a subshell's commands ignore the signals.  The
+# builtin critical_start already blocks them for every command.
+# Expects: to be called in a subshell, first.
+critical_inherit() {
+	case "${_CRITSNEST:-0}" in
+	0) return 0 ;;
+	esac
+	local sig
+
+	for sig in ${CRITICAL_START_BLOCK_SIGS:?}; do
+		trap '' "${sig:?}"
+	done
+}
+else
+critical_inherit() { :; }
 fi
 
 # Read a file into the given variable.
