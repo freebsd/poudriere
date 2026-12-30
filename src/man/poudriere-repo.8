@@ -28,7 +28,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd December 8, 2026
+.Dd December 30, 2026
 .Dt POUDRIERE-REPO 8
 .Os
 .Sh NAME
@@ -108,6 +108,11 @@ Useful for CDNs and making remote sync more atomic.
 .It Sy PKG_REPO_FLAGS
 Arbitrary flags to pass to
 .Nm pkg Cm repo .
+Set
+.Sy PKG_REPO_LIST_FILES
+rather than pass
+.Fl -list-files
+here.
 .It Sy PKG_REPO_FROM_HOST
 Use host
 .Xr pkg 8
@@ -131,7 +136,9 @@ If not specified then
 .Xr pkg-repo 8
 will use default settings.
 .Pp
-After a bulk build from a git ports tree,
+After a bulk build from a git ports tree, or a
+.Xr poudriere-testport 8
+run that builds dependencies from one,
 .Xr poudriere 8
 appends an
 .Va extra
@@ -148,6 +155,22 @@ after
 .Nm pkg Cm update .
 Clients can use the hash to check out the ports tree commit that the
 packages were built from.
+.Va ports_top_checkout_unclean
+is
+.Dq yes
+if the checkout was modified,
+.Dq no
+if not, or
+.Dq unknown
+with
+.Va GIT_TREE_DIRTY_CHECK
+set to
+.Dq no .
+.Pp
+.Nm
+and
+.Xr poudriere-pkgclean 8
+keep these values, even if the ports tree has been updated since.
 .It Sy PKG_REPO_SIGNING_KEY
 The key used to sign the repository.
 See
