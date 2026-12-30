@@ -639,6 +639,7 @@ JAIL_TESTS = \
 	distclean-badorigin.sh \
 	distclean-overlays.sh \
 	distclean-smoke.sh \
+	image-pool-exists.sh \
 	image-whitespace.sh \
 	image-workdir-fails.sh \
 	options-badorigin.sh \
@@ -2616,6 +2617,13 @@ bulk-subpackage-dependency-queue.sh.log: bulk-subpackage-dependency-queue.sh
 create-cleanup.sh.log: create-cleanup.sh
 	@p='create-cleanup.sh'; \
 	b='create-cleanup.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+image-pool-exists.sh.log: image-pool-exists.sh
+	@p='image-pool-exists.sh'; \
+	b='image-pool-exists.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

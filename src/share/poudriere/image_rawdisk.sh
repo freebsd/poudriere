@@ -72,19 +72,24 @@ zrawdisk_prepare()
 {
 
 	truncate -s ${IMAGESIZE} ${WRKDIR}/raw.img
-	md=$(/sbin/mdconfig ${WRKDIR}/raw.img)
-	zroot=${IMAGENAME}root
+	md="$(/sbin/mdconfig "${WRKDIR:?}/raw.img")" || return
 	if [ -n "${ZFS_COMPATIBILITY}" ]; then
 		compatibility_opt="-o compatibility=${ZFS_COMPATIBILITY}"
 	else
 		compatibility_opt=""
 	fi
-	zpool create \
+	# zroot names the pool the cleanup destroys: set it only once the pool
+	# is ours.  A signal waits until then.
+	critical_start
+	(critical_inherit; zpool create \
 		-O mountpoint=none \
 		-O compression=lz4 \
 		-O atime=off \
 		${compatibility_opt} \
-		-R ${WRKDIR}/world ${zroot} /dev/${md}
+		-R "${WRKDIR:?}/world" "${IMAGENAME:?}root" "/dev/${md:?}") ||
+	    err 1 "Unable to create the pool ${IMAGENAME:?}root"
+	zroot="${IMAGENAME:?}root"
+	critical_end
 	zfs create -o mountpoint=none ${zroot}/ROOT
 	zfs create -o mountpoint=/ ${zroot}/ROOT/default
 	zfs create -o mountpoint=/var ${zroot}/var

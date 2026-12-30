@@ -275,6 +275,7 @@ JAIL_TESTS= \
 	distclean-badorigin.sh \
 	distclean-overlays.sh \
 	distclean-smoke.sh \
+	image-pool-exists.sh \
 	image-whitespace.sh \
 	image-workdir-fails.sh \
 	options-badorigin.sh \
