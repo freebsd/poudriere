@@ -339,6 +339,18 @@ get_log_name() {
 
 rm -f "$(get_log_name).truss"
 
+# Print the lines of a test's log that say a command was not found, such as a
+# helper this branch lacks: without set -e the test goes on past one.
+# Returns: nonzero if there are none, or no log.
+show_commands_not_found() {
+	local log="${1:?}"
+	local lines
+
+	# How sh ends the message, be it the one built here, /bin/sh or a jail's.
+	lines="$(grep -s ': not found$' "${log:?}")" || return
+	printf 'COMMAND NOT FOUND:\n%s\n' "${lines:?}"
+}
+
 runtest() {
 	local make_job="${1-}"
 	local - ret
@@ -380,6 +392,13 @@ runtest() {
 	    ${TRUSS:+truss -ae -f -s256 -o "$(get_log_name).truss"} \
 	    "${SH}" "${TEST}" 4>&- || ret="$?"
 	{
+		# In every test, whatever its status: a missing command may be
+		# why it skips or fails as expected.
+		# XXX: make prep writes no log, so this reads what an earlier
+		# make check left.
+		if show_commands_not_found "$(get_log_name)"; then
+			ret=99
+		fi
 		# "Error: (pid) cmd" is an sh command error.
 		# "Error: [pid] ..." is err().
 		if [ "${ret}" -eq 0 ]; then
@@ -863,11 +882,17 @@ if [ "${TEST_CONTEXTS_PARALLEL}" -gt 1 ] &&
 		    SH="${SH}" \
 		    VERBOSE=0 \
 		    "${SH}" "${TEST}" 2>&"${fd}")" || ret="$?"
-		case "${ret}" in
-		77) exit 77 ;;
-		esac
 	done
 	exec 9>&-
+	case "${ret:?}" in
+	77)
+		# Skipped before any function ran, so runtest() does not look.
+		if show_commands_not_found "$(get_log_name)"; then
+			ret=99
+		fi
+		exit "${ret:?}"
+		;;
+	esac
 	case "${TEST_CONTEXTS_TOTAL}" in
 	[0-9]|[0-9][0-9]|[0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;;
 	*)
