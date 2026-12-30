@@ -720,7 +720,8 @@ pkg_repo_meta_write() {
 			fi
 			case "${have_meta}" in
 			0)
-				echo "version = 2;" > "${dest:?}"
+				echo "version = 2;" > "${dest:?}" ||
+				    err "${EX_IOERR:?}" "Failed to write ${dest:?}"
 				have_meta=1
 				;;
 			esac
@@ -734,14 +735,16 @@ pkg_repo_meta_write() {
 					;;
 				esac
 				echo "}"
-			} >> "${dest:?}"
+			} >> "${dest:?}" ||
+			    err "${EX_IOERR:?}" "Failed to write ${dest:?}"
 		fi
 		;;
 	esac
 	case "${have_meta}" in
 	0) return 1 ;;
 	esac
-	chmod 0400 "${dest:?}"
+	chmod 0400 "${dest:?}" ||
+	    err "${EX_IOERR:?}" "Failed to set the mode of ${dest:?}"
 }
 
 build_repo() {

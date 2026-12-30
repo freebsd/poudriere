@@ -53,6 +53,10 @@ extra {
 }
 EOF
 
+# A meta file that cannot be written is fatal, not left out.
+assert_ret "${EX_IOERR:?}" catch_err pkg_repo_meta_write \
+    "${MASTERMNT:?}/missing/pkgmeta" ""
+
 # Git hash with a user meta file, which has its own extra object.
 # pkg merges the two extra objects.
 cat > "${USER_META}" <<-EOF
