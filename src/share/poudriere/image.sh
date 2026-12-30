@@ -456,10 +456,16 @@ get_host_arch host_arch
 
 msg "Preparing the image '${IMAGENAME}'"
 md=""
-CLEANUP_HOOK=cleanup_image
 [ -d "${POUDRIERE_DATA}/images" ] || \
     mkdir "${POUDRIERE_DATA:?}/images"
-WRKDIR=$(mktemp -d ${POUDRIERE_DATA}/images/${IMAGENAME}-XXXX)
+# A signal waits until the hook is set to remove the directory.
+critical_start
+WRKDIR="$(
+	critical_inherit
+	mktemp -d "${POUDRIERE_DATA:?}/images/${IMAGENAME:?}-XXXX"
+)" || err 1 "Unable to create the work directory of image '${IMAGENAME:?}'"
+CLEANUP_HOOK=cleanup_image
+critical_end
 if [ "${TMPFS_IMAGE:-0}" -eq 1 -o "${TMPFS_ALL}" -eq 1 ]; then
 	mnt_tmpfs image "${WRKDIR:?}"
 fi

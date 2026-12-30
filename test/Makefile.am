@@ -276,6 +276,7 @@ JAIL_TESTS= \
 	distclean-overlays.sh \
 	distclean-smoke.sh \
 	image-whitespace.sh \
+	image-workdir-fails.sh \
 	options-badorigin.sh \
 	options-overlays.sh \
 	options-smoke.sh \
