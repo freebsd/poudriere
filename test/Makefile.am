@@ -132,6 +132,7 @@ JAIL_TESTS= \
 	bulk-stop-hook-fails.sh \
 	bulk-subpackage-dependency-queue.sh \
 	create-cleanup.sh \
+	image-pool-exists.sh \
 	image-whitespace.sh \
 	image-workdir-fails.sh
 
