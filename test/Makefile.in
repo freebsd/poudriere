@@ -575,6 +575,7 @@ JAIL_TESTS = \
 	bulk-build-quick-jail-runs.sh \
 	bulk-build-quick-jail-stop-plugin.sh \
 	bulk-build-quick-pkg.sh \
+	bulk-build-repo-ports-commit.sh \
 	bulk-build-self-immutable-base-no.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
 	bulk-build-self-immutable-base-schg.sh \
@@ -2186,6 +2187,13 @@ bulk-build-quick-jail-stop-plugin.sh.log: bulk-build-quick-jail-stop-plugin.sh
 bulk-build-quick-pkg.sh.log: bulk-build-quick-pkg.sh
 	@p='bulk-build-quick-pkg.sh'; \
 	b='bulk-build-quick-pkg.sh'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+bulk-build-repo-ports-commit.sh.log: bulk-build-repo-ports-commit.sh
+	@p='bulk-build-repo-ports-commit.sh'; \
+	b='bulk-build-repo-ports-commit.sh'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \

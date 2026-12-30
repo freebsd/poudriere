@@ -691,12 +691,60 @@ repo_key_path() {
 	esac
 }
 
+# Save the ports tree git commit this build uses, and whether the checkout is
+# modified, beside the packages: poudriere repo and pkgclean make the
+# repository again when the ports tree may have moved on.  A line is empty when
+# its value is not known, so that an earlier build's is not kept.
+# Returns: errs if the file cannot be written
+# Runs in: main process
+# Changes: ${PACKAGES}/.portscommit
+ports_commit_save() {
+	[ "$#" -eq 0 ] || eargs ports_commit_save
+	local top_git_hash top_unclean
+
+	shash_get ports_metadata top_git_hash top_git_hash || :
+	shash_get ports_metadata top_unclean top_unclean || :
+	{
+		echo "${top_git_hash?}"
+		echo "${top_unclean?}"
+	} > "${PACKAGES:?}/.portscommit" ||
+	    err "${EX_IOERR:?}" "Failed to write ${PACKAGES:?}/.portscommit"
+}
+
+# Get what ports_commit_save saved.  unclean_var_return is set empty if the
+# file does not hold a value for it.
+# Returns: 1 if there is no file, or it does not hold a commit
+ports_commit_load() {
+	[ "$#" -eq 2 ] || eargs ports_commit_load hash_var_return \
+	    unclean_var_return
+	local pcl_hash_var_return="${1:?}"
+	local pcl_unclean_var_return="${2:?}"
+	local pcl_hash pcl_unclean
+
+	readlines_file "${PACKAGES:?}/.portscommit" pcl_hash pcl_unclean ||
+	    return 1
+	case "${pcl_hash-}" in
+	""|*[!0-9a-f]*) return 1 ;;
+	esac
+	# SHA-1 or SHA-256
+	case "${#pcl_hash}" in
+	40|64) ;;
+	*) return 1 ;;
+	esac
+	case "${pcl_unclean-}" in
+	yes|no|unknown) ;;
+	*) pcl_unclean= ;;
+	esac
+	setvar "${pcl_hash_var_return:?}" "${pcl_hash:?}" || return
+	setvar "${pcl_unclean_var_return:?}" "${pcl_unclean?}"
+}
+
 # Write the pkg-repo(8) meta file to dest.  It is the user-supplied
-# PKG_REPO_META_FILE, if any, with the ports tree git commit appended in
-# an 'extra' object.  pkg 2.8+ copies 'extra' into meta.conf, which
-# clients store in /var/db/pkg/repos/<repo>/meta on pkg update.  Older
-# pkg ignores it.  pkg merges duplicate keys so a user-supplied 'extra'
-# object is kept.
+# PKG_REPO_META_FILE, if any, with the ports tree git commit that
+# ports_commit_save saved appended in an 'extra' object.  pkg 2.8+ copies
+# 'extra' into meta.conf, which clients store in
+# /var/db/pkg/repos/<repo>/meta on pkg update.  Older pkg ignores it.  pkg
+# merges duplicate keys so a user-supplied 'extra' object is kept.
 # Returns 0 if dest was written and should be passed to pkg repo -m.
 pkg_repo_meta_write() {
 	[ "$#" -eq 2 ] || eargs pkg_repo_meta_write dest user_meta_file
@@ -713,11 +761,7 @@ pkg_repo_meta_write() {
 	fi
 	case "${NO_GIT:+set}" in
 	"")
-		if shash_get ports_metadata top_git_hash top_git_hash; then
-			if ! shash_get ports_metadata top_unclean \
-			    top_unclean; then
-				top_unclean=
-			fi
+		if ports_commit_load top_git_hash top_unclean; then
 			case "${have_meta}" in
 			0)
 				echo "version = 2;" > "${dest:?}" ||

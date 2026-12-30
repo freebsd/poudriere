@@ -211,6 +211,7 @@ JAIL_TESTS= \
 	bulk-build-quick-jail-runs.sh \
 	bulk-build-quick-jail-stop-plugin.sh \
 	bulk-build-quick-pkg.sh \
+	bulk-build-repo-ports-commit.sh \
 	bulk-build-self-immutable-base-no.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
 	bulk-build-self-immutable-base-schg.sh \

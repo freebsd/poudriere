@@ -310,6 +310,11 @@ _log_path log
 PARALLEL_JOBS=${BUILD_PARALLEL_JOBS}
 
 POUDRIERE_BUILD_TYPE=bulk parallel_build ${JAILNAME} ${PTNAME} ${SETNAME}
+nbbuilt=$(bget stats_built)
+# If no dependency was built, the commit saved before still stands.
+if [ "${nbbuilt:?}" -gt 0 ]; then
+	ports_commit_save
+fi
 if [ $(bget stats_failed) -gt 0 ] || [ $(bget stats_skipped) -gt 0 ]; then
 	failed=$(bget ports.failed | awk '{print $1 ":" $3 }' | xargs echo)
 	skipped=$(bget ports.skipped | awk '{print $1}' | sort -u | xargs echo)
@@ -328,7 +333,6 @@ if [ $(bget stats_failed) -gt 0 ] || [ $(bget stats_skipped) -gt 0 ]; then
 	set +e
 	exit 1
 fi
-nbbuilt=$(bget stats_built)
 
 if [ ${BUILD_REPO} -eq 1 -a ${nbbuilt} -gt 0 ]; then
 	build_repo
