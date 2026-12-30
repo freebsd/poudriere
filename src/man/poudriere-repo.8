@@ -28,7 +28,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd November 10, 2025
+.Dd December 8, 2026
 .Dt POUDRIERE-REPO 8
 .Os
 .Sh NAME
@@ -130,6 +130,24 @@ file passed to
 If not specified then
 .Xr pkg-repo 8
 will use default settings.
+.Pp
+After a bulk build from a git ports tree,
+.Xr poudriere 8
+appends an
+.Va extra
+object with
+.Va ports_top_git_hash
+and
+.Va ports_top_checkout_unclean
+to the meta file.
+With pkg 2.8 or later these values are kept in
+.Pa meta.conf ,
+which clients store in
+.Pa /var/db/pkg/repos/<repo>/meta
+after
+.Nm pkg Cm update .
+Clients can use the hash to check out the ports tree commit that the
+packages were built from.
 .It Sy PKG_REPO_SIGNING_KEY
 The key used to sign the repository.
 See
