@@ -27,7 +27,11 @@ assert_file_status() {
 
 	make_test_dir function_status afs_dir || err 99 "make_test_dir"
 	{
-		printf '%s\n' 'set -e' '. ./common.sh' 'set +e'
+		# Its own BASEFS keeps it out of the poudriere.conf the tests share:
+		# common.sh would name a DISTFILES_CACHE there that is removed below.
+		# The file sets it, as runtest.sh drops it from the environment.
+		printf '%s\n' "BASEFS='${afs_dir:?}/basefs'" 'set -e' '. ./common.sh' \
+		    'set +e'
 		afs_n=0
 		for afs_body in "$@"; do
 			afs_n="$((afs_n + 1))"
@@ -77,6 +81,19 @@ add_test_function test_skip_that_leaves_a_file_fails
 test_skip_that_leaves_a_file_fails() {
 	# shellcheck disable=SC2016 # the test file expands it
 	assert_file_status 1 'touch "${POUDRIERE_TMPDIR:?}/left"; exit 77'
+}
+
+# Another test's bulk reads the poudriere.conf that the tests share, and fails
+# without the DISTFILES_CACHE it names.
+add_test_function test_shared_distfiles_cache_exists
+test_shared_distfiles_cache_exists() {
+	local cache
+
+	assert_file_status 0 'assert 1 1'
+	cache="$(sed -n 's/^DISTFILES_CACHE=//p' \
+	    "${POUDRIERE_ETC:?}/poudriere.d/poudriere.conf")"
+	assert 0 "$?" "read DISTFILES_CACHE"
+	assert_true [ -d "${cache:?}" ]
 }
 
 run_test_functions
