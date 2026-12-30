@@ -21,6 +21,7 @@ TESTS=\
 	cache.sh \
 	calculate_duration.sh \
 	clonefs_status.sh \
+	command_not_found.sh \
 	createfs.sh \
 	critical_section_inherit.sh \
 	dirempty.sh \

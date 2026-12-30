@@ -84,11 +84,35 @@ echo "Using SH=${SH}" >&2
 
 rm -f "${TEST}.log.truss"
 
+# Print the lines of a test's log that say a command was not found, such as a
+# helper this branch lacks: without set -e the test goes on past one.
+# Returns: nonzero if there are none, or no log.
+show_commands_not_found() {
+	local log="${1:?}"
+	local lines
+
+	# How sh ends the message, be it the one built here, /bin/sh or a jail's.
+	lines="$(grep -s ': not found$' "${log:?}")" || return
+	printf 'COMMAND NOT FOUND:\n%s\n' "${lines:?}"
+}
+
+# timeout passes a signal on to the test: wait for the test to clean up.
+trap : HUP INT TERM
+ret=0
 # With truss use --foreground to prevent process reaper and ptrace deadlocking.
-exec /usr/bin/timeout ${TRUSS:+--foreground} ${TIMEOUT} \
+# The full path avoids the timeout this tree builds.
+/usr/bin/timeout ${TRUSS:+--foreground} "${TIMEOUT:?}" \
     "${LIBEXECPREFIX}/timestamp" -t \
     env \
     THISDIR="${THISDIR}" \
     SH="${SH}" \
     ${TRUSS:+truss -ae -f -s512 -o${TEST}.log.truss} \
-    "${SH}" "${TEST}"
+    "${SH:?}" "${TEST:?}" || ret="$?"
+# In every test, whatever its status: a missing command may be why it skips or
+# fails as expected. Only make check writes a log.
+# XXX: make prep sets am_check too, so it reads what an earlier make check left.
+if [ "${am_check:?}" -eq 1 ] &&
+    show_commands_not_found "${BUILD_DIR:?}/${TEST##*/}.log"; then
+	ret=99
+fi
+exit "${ret:?}"
