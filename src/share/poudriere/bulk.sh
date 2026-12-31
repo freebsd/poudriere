@@ -262,6 +262,7 @@ if [ "${DRY_RUN}" -eq 0 ]; then
 	show_build_summary
 fi
 show_dry_run_summary
+ports_commit_save
 markfs prepkg ${MASTERMNT}
 
 PARALLEL_JOBS=${BUILD_PARALLEL_JOBS}

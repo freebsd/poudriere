@@ -102,6 +102,7 @@ TESTS=\
 	parallel_run.sh \
 	pipe_func.sh \
 	pipe_hold.sh \
+	pkg_repo_meta_write.sh \
 	pkg_version.sh \
 	pkgqueue_basic.sh \
 	pkgqueue_build_and_test.sh \
@@ -210,6 +211,7 @@ JAIL_TESTS= \
 	bulk-build-quick-jail-runs.sh \
 	bulk-build-quick-jail-stop-plugin.sh \
 	bulk-build-quick-pkg.sh \
+	bulk-build-repo-ports-commit.sh \
 	bulk-build-self-immutable-base-no.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
 	bulk-build-self-immutable-base-schg.sh \

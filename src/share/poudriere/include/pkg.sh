@@ -691,6 +691,119 @@ repo_key_path() {
 	esac
 }
 
+# Save the ports tree git commit this build uses, and whether the checkout is
+# modified, beside the packages: poudriere repo and pkgclean make the
+# repository again when the ports tree may have moved on.  A line is empty when
+# its value is not known, so that an earlier build's is not kept.
+# Returns: errs if the file cannot be written
+# Runs in: main process
+# Changes: ${PACKAGES}/.portscommit
+ports_commit_save() {
+	[ "$#" -eq 0 ] || eargs ports_commit_save
+	local top_git_hash top_unclean
+
+	shash_get ports_metadata top_git_hash top_git_hash || :
+	shash_get ports_metadata top_unclean top_unclean || :
+	{
+		echo "${top_git_hash?}"
+		echo "${top_unclean?}"
+	} > "${PACKAGES:?}/.portscommit" ||
+	    err "${EX_IOERR:?}" "Failed to write ${PACKAGES:?}/.portscommit"
+}
+
+# Get what ports_commit_save saved.  unclean_var_return is set empty if the
+# file does not hold a value for it.
+# Returns: 1 if there is no file, or it does not hold a commit
+ports_commit_load() {
+	[ "$#" -eq 2 ] || eargs ports_commit_load hash_var_return \
+	    unclean_var_return
+	local pcl_hash_var_return="${1:?}"
+	local pcl_unclean_var_return="${2:?}"
+	local pcl_hash pcl_unclean
+
+	readlines_file "${PACKAGES:?}/.portscommit" pcl_hash pcl_unclean ||
+	    return 1
+	case "${pcl_hash-}" in
+	""|*[!0-9a-f]*) return 1 ;;
+	esac
+	# SHA-1 or SHA-256
+	case "${#pcl_hash}" in
+	40|64) ;;
+	*) return 1 ;;
+	esac
+	case "${pcl_unclean-}" in
+	yes|no|unknown) ;;
+	*) pcl_unclean= ;;
+	esac
+	setvar "${pcl_hash_var_return:?}" "${pcl_hash:?}" || return
+	setvar "${pcl_unclean_var_return:?}" "${pcl_unclean?}"
+}
+
+# Write the pkg-repo(8) meta file to dest.  It is the user-supplied
+# PKG_REPO_META_FILE, if any, with the ports tree git commit that
+# ports_commit_save saved appended in an 'extra' object.  pkg 2.8+ copies
+# 'extra' into meta.conf, which clients store in
+# /var/db/pkg/repos/<repo>/meta on pkg update.  Older pkg ignores it.  pkg
+# merges duplicate keys so a user-supplied 'extra' object is kept.
+# Returns 0 if dest was written and should be passed to pkg repo -m.
+pkg_repo_meta_write() {
+	[ "$#" -eq 2 ] || eargs pkg_repo_meta_write dest user_meta_file
+	local dest="$1"
+	local user_meta_file="$2"
+	local have_meta top_git_hash top_unclean
+
+	have_meta=0
+	rm -f "${dest:?}"
+	if [ -r "${user_meta_file:-/nonexistent}" ]; then
+		cat "${user_meta_file:?}" > "${dest:?}" ||
+		    err "${EX_IOERR}" "Failed to copy ${user_meta_file}"
+		have_meta=1
+	fi
+	case "${NO_GIT:+set}" in
+	"")
+		if ports_commit_load top_git_hash top_unclean; then
+			case "${have_meta}" in
+			0)
+				echo "version = 2;" > "${dest:?}" ||
+				    err "${EX_IOERR:?}" "Failed to write ${dest:?}"
+				# XXX: Temporary workaround.  pkg 2.10.0 makes
+				# no file listing for a meta file that does not
+				# name filesdb.  Remove this once pkg falls back
+				# to its default names, as it does without -m.
+				case "${PKG_REPO_LIST_FILES:?}" in
+				yes)
+					{
+						echo "filesdb = \"files.db\";"
+						echo "filesdb_archive = \"filesdb\";"
+					} >> "${dest:?}" ||
+					    err "${EX_IOERR:?}" "Failed to write ${dest:?}"
+					;;
+				esac
+				have_meta=1
+				;;
+			esac
+			{
+				echo
+				echo "extra {"
+				echo "  ports_top_git_hash = \"${top_git_hash}\";"
+				case "${top_unclean:+set}" in
+				set)
+					echo "  ports_top_checkout_unclean = \"${top_unclean}\";"
+					;;
+				esac
+				echo "}"
+			} >> "${dest:?}" ||
+			    err "${EX_IOERR:?}" "Failed to write ${dest:?}"
+		fi
+		;;
+	esac
+	case "${have_meta}" in
+	0) return 1 ;;
+	esac
+	chmod 0400 "${dest:?}" ||
+	    err "${EX_IOERR:?}" "Failed to set the mode of ${dest:?}"
+}
+
 build_repo() {
 	local origin pkg_repo_list_files hashcmd pkg_meta_mastermnt
 	local pkg_meta PKG_EXT
@@ -720,11 +833,10 @@ build_repo() {
 	esac
 	run_hook pkgrepo sign "${PACKAGES:?}" "${PKG_REPO_SIGNING_KEY}" \
 	    "${PKG_REPO_FROM_HOST:-no}" "${PKG_REPO_META_FILE}"
-	if [ -r "${PKG_REPO_META_FILE:-/nonexistent}" ]; then
+	if pkg_repo_meta_write "${MASTERMNT:?}/tmp/pkgmeta" \
+	    "${PKG_REPO_META_FILE-}"; then
 		pkg_meta="-m /tmp/pkgmeta"
 		pkg_meta_mastermnt="-m ${MASTERMNT:?}/tmp/pkgmeta"
-		install -m 0400 "${PKG_REPO_META_FILE}" \
-		    "${MASTERMNT:?}/tmp/pkgmeta"
 	else
 		pkg_meta=
 		pkg_meta_mastermnt=

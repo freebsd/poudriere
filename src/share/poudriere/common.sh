@@ -3415,13 +3415,14 @@ commit_packages() {
 	# mostly incase pkg adds a new top-level repo or the ports framework
 	# starts creating a new directory
 	find "${PACKAGES:?}/" -mindepth 1 -maxdepth 1 \
-	    \( ! -name '.*' -o -name '.jailversion' -o -name '.buildname' \) |
+	    \( ! -name '.*' -o -name '.jailversion' -o -name '.buildname' \
+	    -o -name '.portscommit' \) |
 	    while mapfile_read_loop_redir path; do
 		name=${path##*/}
 		[ ! -L "${PACKAGES_ROOT:?}/${name:?}" ] || continue
 		if [ -e "${PACKAGES_ROOT:?}/${name:?}" ]; then
 			case "${name}" in
-			.buildname|.jailversion|\
+			.buildname|.jailversion|.portscommit|\
 			"data.${PKG_EXT}"|data.txz|\
 			"meta.${PKG_EXT}"|meta.txz|\
 			"digests.${PKG_EXT}"|digests.txz|\
@@ -3457,7 +3458,8 @@ symlink to .latest/${name}"
 	# Look for broken top-level links and remove them, if they reference
 	# the old directory
 	find -L "${PACKAGES_ROOT:?}/" -mindepth 1 -maxdepth 1 \
-	    \( ! -name '.*' -o -name '.jailversion' -o -name '.buildname' \) \
+	    \( ! -name '.*' -o -name '.jailversion' -o -name '.buildname' \
+	    -o -name '.portscommit' \) \
 	    -type l |
 	    while mapfile_read_loop_redir path; do
 		link="$(readlink "${path:?}")"
