@@ -29,7 +29,7 @@
 .\"
 .\" Note: The date here should be updated whenever a non-trivial
 .\" change is made to the manual page.
-.Dd December 12, 2025
+.Dd December 30, 2026
 .Dt POUDRIERE-IMAGE 8
 .Os
 .Sh NAME
@@ -106,6 +106,7 @@ Build a miniroot image as well (for tar type images), and copy this directory
 into the miniroot image.
 .It Fl n Ar name
 This specifies the name of the resulting image.
+It cannot contain whitespace.
 .It Fl o Ar outputdir
 This argument specifies directory where the resulting image will be created.
 .It Fl p Ar tree
@@ -119,6 +120,7 @@ Default:
 .Fl Rec
 .It Fl S Ar snapshotname
 Name of the snapshot for zsnapshot type.
+It cannot contain whitespace for that type.
 .It Fl s Ar size
 This specifies the maximum size of the image that is built.
 .It Fl t Ar type
@@ -182,6 +184,7 @@ Size 0 skips the creation of a swap partition.
 This specifies a list of files to exclude from the final image.
 .It Fl z Ar set
 This specifies which SET to use for the build.
+It cannot contain whitespace.
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width "ZFS_BEROOT_NAME"
@@ -201,12 +204,15 @@ format filesystems, and then mount them to
 The path to the directory that is the root of the image.
 .It Ev ZFS_BEROOT_NAME
 The name of the dataset that contains all boot environments.
+It cannot contain whitespace.
 Default: ROOT.
 .It Ev ZFS_BOOTFS_NAME
 The name of the default boot environment dataset.
+It cannot contain whitespace.
 Default: default.
 .It Ev ZFS_POOL_NAME
 The name of the ZFS pool.
+It cannot contain whitespace.
 Defaults to
 .Ev zroot .
 .It Ev md
