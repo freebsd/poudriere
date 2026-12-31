@@ -416,6 +416,18 @@ if [ "${MEDIATYPE}" = "none" ]; then
 fi
 
 ${MAINMEDIATYPE}_check ${SUBMEDIATYPE} || err 1 "${MAINMEDIATYPE}_check failed"
+# These are used unquoted, as is WRKDIR, which is made of the first two.
+unquoted="IMAGENAME POUDRIERE_DATA SETNAME"
+case "${MAINMEDIATYPE:?}" in
+zfs) unquoted="${unquoted:?} ZFS_POOL_NAME ZFS_BEROOT_NAME ZFS_BOOTFS_NAME" ;;
+zsnapshot) unquoted="${unquoted:?} SNAPSHOT_NAME" ;;
+esac
+for var in ${unquoted:?}; do
+	getvar "${var:?}" value || continue
+	case "${value?}" in
+	*[[:space:]]*) err 1 "${var:?} cannot contain whitespace: '${value:?}'" ;;
+	esac
+done
 
 mkdir -p "${OUTPUTDIR}"
 
