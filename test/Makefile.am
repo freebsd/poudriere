@@ -83,6 +83,7 @@ JAIL_TESTS= \
 	bulk-build-portbuild-user-jail-only.sh \
 	bulk-build-quick-crashed-builder-err.sh \
 	bulk-build-quick-crashed-builder-kill.sh \
+	bulk-build-quick-crashed-hook.sh \
 	bulk-build-quick-jail-stop-plugin.sh \
 	bulk-build-self-immutable-base-nullfs.sh \
 	bulk-build-self-immutable-base-schg.sh \

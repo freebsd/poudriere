@@ -1466,6 +1466,8 @@ show_dry_run_summary() {
 		msg "No packages would be built"
 	fi
 	show_log_info
+	# A dry run ends well here: bulk has no "bulk done" for it.
+	unset CLEANUP_HOOK
 	exit 0
 }
 

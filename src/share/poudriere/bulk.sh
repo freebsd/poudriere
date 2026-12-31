@@ -82,8 +82,10 @@ EOF
 	exit ${EX_USAGE}
 }
 
+# CLEANUP_HOOK until the run ends well: any other end is a crash to the hooks.
+# Runs in: main process, from exit_handler
 bulk_cleanup() {
-	[ -n "${CRASHED}" ] && run_hook bulk crashed
+	run_hook bulk crashed
 }
 
 PTNAME="default"
@@ -277,6 +279,8 @@ commit_packages
 show_build_results
 
 run_hook bulk done ${nbbuilt} ${nbfailed} ${nbignored} ${nbskipped} ${nbfetched}
+# Nothing that ends the run after "bulk done" is a crash.
+unset CLEANUP_HOOK
 
 [ ${INTERACTIVE_MODE} -gt 0 ] && enter_interactive
 
