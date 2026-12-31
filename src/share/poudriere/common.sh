@@ -2027,9 +2027,7 @@ exit_handler() {
 
 	case "${CLEANUP_HOOK:+set}" in
 	set)
-		set -f
-		${CLEANUP_HOOK}
-		set +f
+		"${CLEANUP_HOOK:?}"
 		;;
 	esac
 
@@ -2137,6 +2135,8 @@ show_dry_run_summary() {
 	fi
 	show_build_summary
 	show_log_info
+	# A dry run ends well here: bulk has no "bulk done" for it.
+	unset CLEANUP_HOOK
 	exit 0
 }
 

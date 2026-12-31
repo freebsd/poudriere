@@ -82,10 +82,10 @@ EOF
 	exit ${EX_USAGE}
 }
 
+# CLEANUP_HOOK until the run ends well: any other end is a crash to the hooks.
+# Runs in: main process, from exit_handler
 bulk_cleanup() {
-	if [ -n "${CRASHED}" ]; then
-		run_hook bulk crashed
-	fi
+	run_hook bulk crashed
 }
 
 PTNAME="default"
@@ -292,6 +292,8 @@ set +e
 show_build_results
 
 run_hook bulk done ${nbbuilt} ${nbfailed} ${nbignored} ${nbskipped} ${nbfetched}
+# Nothing that ends the run after "bulk done" is a crash.
+unset CLEANUP_HOOK
 
 if [ ${INTERACTIVE_MODE} -gt 0 ]; then
 	enter_interactive
