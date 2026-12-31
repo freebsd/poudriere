@@ -64,3 +64,12 @@ done
 do_image -t zfs -S "my snapshot" -o "${dir:?}/my output"
 assert 1 "$?" "The image should end at its size"
 assert_true grep -q -F "Need a bigger image size" "${dir:?}/out"
+
+# The pre-script ends this one before it copies the jail.
+cat > "${dir:?}/pre" <<-'EOF' || err 99 "pre"
+echo "swap is ${SWAPSIZE:?}"
+exit 1
+EOF
+do_image -t tar -s 1g -w "1 g" -B "${dir:?}/pre"
+assert 1 "$?" "The pre-script should end the image"
+assert_true grep -q -x -F "swap is 931m" "${dir:?}/out"
