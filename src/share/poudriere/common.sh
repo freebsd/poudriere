@@ -9121,24 +9121,24 @@ if [ -n "${CCACHE_DIR}" ] && [ "${CCACHE_DIR_NON_ROOT_SAFE}" = "no" ]; then
 		cat >&2 <<-EOF
 
 		## Summary of https://ccache.dev/manual/3.7.11.html#_sharing_a_cache
-	        	# pw groupadd portbuild -g 65532
-	        	# pw useradd portbuild -u 65532 -g portbuild -d /nonexistent -s /usr/sbin/nologin
-	        	# pw groupmod -n portbuild -m root
-	        	# echo "umask = 0002" >> ${CCACHE_DIR}/ccache.conf
-	        	# find ${CCACHE_DIR}/ -type d -exec chmod 2775 {} +
-	        	# find ${CCACHE_DIR}/ -type f -exec chmod 0664 {} +
-	        	# chown -R :portbuild ${CCACHE_DIR}/
-	        	# chmod 1777 ${CCACHE_DIR}/tmp
+			# pw groupadd portbuild -g 65532
+			# pw useradd portbuild -u 65532 -g portbuild -d /nonexistent -s /usr/sbin/nologin
+			# pw groupmod -n portbuild -m root
+			# echo "umask = 0002" >> ${CCACHE_DIR:?}/ccache.conf
+			# find ${CCACHE_DIR:?}/ -type d -exec chmod 2775 {} +
+			# find ${CCACHE_DIR:?}/ -type f -exec chmod 0664 {} +
+			# chown -R :portbuild ${CCACHE_DIR:?}/
+			# chmod 1777 ${CCACHE_DIR:?}/tmp
 
 		## If a separate group is wanted:
-	        	# pw groupadd ccache -g 65531
-	        	# pw groupmod -n cacche -m root
-	        	# chown -R :ccache ${CCACHE_DIR}/
+			# pw groupadd ccache -g 65531
+			# pw groupmod -n cacche -m root
+			# chown -R :ccache ${CCACHE_DIR:?}/
 
 		## poudriere.conf
-	        	CCACHE_DIR_NON_ROOT_SAFE=yes
-	        	CCACHE_GROUP=ccache
-	        	CCACHE_GID=65531
+			CCACHE_DIR_NON_ROOT_SAFE=yes
+			CCACHE_GROUP=ccache
+			CCACHE_GID=65531
 		EOF
 		err ${EX_DATAERR} "BUILD_AS_NON_ROOT + CCACHE_DIR manual action required."
 	fi
