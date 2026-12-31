@@ -74,7 +74,7 @@ hybridiso_generate()
 	       -o no-emul-boot "${OUTPUTDIR}/${FINALIMAGE}" ${WRKDIR}/world
 
 	# Find the EFI System Partition on the ISO.
-	entries="$(etdump --format shell ${OUTPUTDIR}/${FINALIMAGE})"
+	entries="$(etdump --format shell "${OUTPUTDIR:?}/${FINALIMAGE:?}")"
 	for entry in ${entries}; do
 		eval $entry
 		if [ "$et_platform" = "efi" ]; then
