@@ -9132,7 +9132,7 @@ if [ -n "${CCACHE_DIR}" ] && [ "${CCACHE_DIR_NON_ROOT_SAFE}" = "no" ]; then
 
 		## If a separate group is wanted:
 			# pw groupadd ccache -g 65531
-			# pw groupmod -n cacche -m root
+			# pw groupmod -n ccache -m root
 			# chown -R :ccache ${CCACHE_DIR:?}/
 
 		## poudriere.conf
